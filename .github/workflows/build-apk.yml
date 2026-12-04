@@ -61,13 +61,13 @@ jobs:
           cache-read-only: false
 
       - name: Run unit tests
-        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
+        run: sh ci-gradle.sh testDebugUnitTest
 
       - name: Build debug APK
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+        run: sh ci-gradle.sh assembleDebug
 
       - name: Build release APK
-        run: ./gradlew --no-daemon --stacktrace assembleRelease
+        run: sh ci-gradle.sh assembleRelease
 
       - name: Collect APKs
         run: |
