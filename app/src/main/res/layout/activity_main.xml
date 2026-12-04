@@ -263,8 +263,8 @@
                 android:id="@+id/delay_seek"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:max="495"
-                android:progress="55" />
+                android:max="390"
+                android:progress="2" />
 
             <TextView
                 android:id="@+id/progress_label"
