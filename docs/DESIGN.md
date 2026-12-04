@@ -16,12 +16,13 @@ The conversion is linear:
 ```
 fx = x / (imageWidth - 1)
 fy = y / (imageHeight - 1)
-screenX = box.left + round(fx × (box.width  - 1))
-screenY = box.top  + round(fy × (box.height - 1))
+screenX = box.left + round(fx × box.width())
+screenY = box.top  + round(fy × box.height())
 ```
 
-The `- 1` on both sides means the first and last image pixels land exactly on
-the first and last pixels of the box, instead of being short by a pixel.
+The first image pixel maps to the box's top-left corner and the last image
+pixel maps to its bottom-right corner, so a full-canvas script covers the box
+edge to edge.
 
 ### Why the box is aspect-locked
 

@@ -53,8 +53,8 @@ public class PlaybackEngineTest {
 
         PlaybackEngine.Step second = engine.tick(10);
         assertEquals(PlaybackEngine.StepType.TAP, second.type);
-        assertEquals(9, second.screenX);
-        assertEquals(9, second.screenY);
+        assertEquals(10, second.screenX);
+        assertEquals(10, second.screenY);
     }
 
     @Test
@@ -74,8 +74,8 @@ public class PlaybackEngineTest {
         engine.continueAfterGroup(70);
         PlaybackEngine.Step next = engine.tick(70);
         assertEquals(PlaybackEngine.StepType.TAP, next.type);
-        assertEquals(19, next.screenX);
-        assertEquals(19, next.screenY);
+        assertEquals(20, next.screenX);
+        assertEquals(20, next.screenY);
     }
 
     @Test
@@ -105,7 +105,7 @@ public class PlaybackEngineTest {
         engine.resume(2000);
         PlaybackEngine.Step resumed = engine.tick(2000);
         assertEquals(PlaybackEngine.StepType.TAP, resumed.type);
-        assertEquals(9, resumed.screenX);
+        assertEquals(10, resumed.screenX);
     }
 
     @Test

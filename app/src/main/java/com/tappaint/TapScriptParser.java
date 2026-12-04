@@ -126,7 +126,9 @@ public final class TapScriptParser {
     }
 
     static String stripColor(String header) {
-        return header.replaceAll("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", "")
+        return header
+                .replaceAll("(?i)\\bcolou?r\\s*", "")
+                .replaceAll("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", "")
                 .replaceAll("\\s{2,}", " ")
                 .replaceAll("^[,\\s]+|[,\\s]+$", "")
                 .trim();

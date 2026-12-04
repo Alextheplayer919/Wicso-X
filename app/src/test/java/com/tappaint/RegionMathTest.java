@@ -103,7 +103,7 @@ public class RegionMathTest {
     public void portraitArtworkWorksToo() {
         Region box = new Region(0, 0, 500, 1000);
         int[] bottomRight = RegionMath.imageToScreen(999, 1999, 1000, 2000, box);
-        assertArrayEquals(new int[]{499, 999}, bottomRight);
+        assertArrayEquals(new int[]{500, 1000}, bottomRight);
     }
 
     private static void assertArrayEquals(int[] expected, int[] actual) {

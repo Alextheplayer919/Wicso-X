@@ -52,9 +52,9 @@ tap 60 20
 - **Every point is checked against the box too.** Because the box is locked to
   the image ratio, the mapping is linear on both axes; a point that maps outside
   the box is skipped rather than clamped.
-- **Rounding.** Point `(0,0)` maps to the box's top-left pixel and
-  `(width-1, height-1)` to its bottom-right pixel, so a full-canvas script covers
-  the box exactly.
+- **Rounding.** Point `(0,0)` maps to the box's top-left corner and
+  `(width-1, height-1)` to its bottom-right corner, so a full-canvas script
+  covers the box edge to edge.
 - **No swipes.** Each line is one stationary press of about 40 ms. There is no
   drag, long-press or multi-touch directive.
 - **Group pauses are manual by default.** Playback stops at each boundary until

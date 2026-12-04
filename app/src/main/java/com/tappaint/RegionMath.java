@@ -38,8 +38,10 @@ public final class RegionMath {
         double fx = imageWidth == 1 ? 0d : (double) imageX / (double) (imageWidth - 1);
         double fy = imageHeight == 1 ? 0d : (double) imageY / (double) (imageHeight - 1);
 
-        int sx = box.left + (int) Math.round(fx * Math.max(0, box.width() - 1));
-        int sy = box.top + (int) Math.round(fy * Math.max(0, box.height() - 1));
+        // The whole box extent is used so the first and last image pixels land
+        // on the box's own edges.
+        int sx = box.left + (int) Math.round(fx * Math.max(0, box.width()));
+        int sy = box.top + (int) Math.round(fy * Math.max(0, box.height()));
 
         if (!box.contains(sx, sy)) {
             return null;
