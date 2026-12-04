@@ -54,7 +54,14 @@ public final class RegionPickerActivity extends Activity {
 
         Region existing = state.region();
         if (existing != null) {
-            overlay.post(() -> overlay.setRegion(existing));
+            overlay.post(() -> {
+                // Saved regions are screen coordinates; the overlay draws in view space.
+                int[] location = new int[2];
+                overlay.getLocationOnScreen(location);
+                overlay.setRegion(new Region(
+                        existing.left - location[0], existing.top - location[1],
+                        existing.right - location[0], existing.bottom - location[1]));
+            });
         }
 
         findViewById(R.id.btn_picker_cancel).setOnClickListener(v -> {
@@ -72,7 +79,15 @@ public final class RegionPickerActivity extends Activity {
                 ToastHelper.show(this, "That box is too small — drag a bigger one.");
                 return;
             }
-            state.setRegion(region);
+            // Touches are view-relative; taps are dispatched in screen space.
+            // The overlay normally starts at (0,0), but a notch, status bar or
+            // insets can shift it, so convert explicitly.
+            int[] location = new int[2];
+            overlay.getLocationOnScreen(location);
+            Region onScreen = new Region(
+                    region.left + location[0], region.top + location[1],
+                    region.right + location[0], region.bottom + location[1]);
+            state.setRegion(onScreen);
             ToastHelper.show(this, "Region saved · " + region.width() + "×" + region.height());
             setResult(RESULT_OK);
             finish();

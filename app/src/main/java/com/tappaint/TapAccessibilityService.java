@@ -154,6 +154,7 @@ public final class TapAccessibilityService extends AccessibilityService {
         }
     }
 
+    /** Continue after a pause or a group stop. Safe in either state. */
     public static void requestContinue(Context context) {
         if (instance != null) {
             instance.continueAfterGroupPause();
@@ -202,8 +203,12 @@ public final class TapAccessibilityService extends AccessibilityService {
         if (engine == null) {
             return;
         }
-        engine.continueAfterGroup(android.os.SystemClock.uptimeMillis());
+        long now = android.os.SystemClock.uptimeMillis();
+        // Each call only acts in its own state, so calling both is safe:
+        engine.resume(now);              // PAUSED -> RUNNING
+        engine.continueAfterGroup(now);  // GROUP_BOUNDARY -> RUNNING
         updateNotification("Playing", false);
+        notifyStatus("Playing — " + engine.progressText());
         handler.removeCallbacks(ticker);
         handler.post(ticker);
     }

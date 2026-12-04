@@ -63,3 +63,19 @@ If unit tests fail, the HTML test report is uploaded as `unit-test-report`.
 7. Put a tap outside the image bounds in the script and confirm the counter
    reports it and it is never pressed.
 8. Press **Pause**, **Resume**, **Stop** from both the app and the notification.
+9. Confirm the playback notification appears on Android 13+ (grant the
+   notification permission when asked) and that its **Continue** resumes a
+   paused run, not only a group stop.
+10. Run the calibration script below and check all four dots land on the box
+    corners; if they are all offset by the same amount, the region-to-screen
+    conversion needs revisiting.
+
+```text
+# group: calibration
+tap 0 0
+tap 1671 0
+tap 0 940
+tap 1671 940
+```
+
+(For a 1672 × 941 image.)

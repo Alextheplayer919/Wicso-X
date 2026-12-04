@@ -109,6 +109,28 @@ public class PlaybackEngineTest {
     }
 
     @Test
+    public void continueMustWorkFromBothPausedAndGroupBoundary() {
+        // The service calls resume() and continueAfterGroup() together so one
+        // button handles both stops. Each must be a no-op in the other's state.
+        engine.start(0);
+        engine.tick(0);
+        engine.pause();
+        engine.continueAfterGroup(10);          // wrong state: must not revive
+        assertEquals(PlaybackEngine.State.PAUSED, engine.state());
+        engine.resume(10);                      // right state: revives
+        assertEquals(PlaybackEngine.State.RUNNING, engine.state());
+
+        engine.tick(10);
+        engine.tick(20);
+        PlaybackEngine.Step boundary = engine.tick(30);
+        assertEquals(PlaybackEngine.StepType.GROUP_BOUNDARY, boundary.type);
+        engine.resume(40);                      // wrong state: must not skip the stop
+        assertEquals(PlaybackEngine.State.GROUP_BOUNDARY, engine.state());
+        engine.continueAfterGroup(40);          // right state: moves on
+        assertEquals(PlaybackEngine.State.RUNNING, engine.state());
+    }
+
+    @Test
     public void finishesAfterTheLastGroup() {
         engine.start(0);
         engine.tick(0);

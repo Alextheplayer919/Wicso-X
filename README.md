@@ -27,8 +27,8 @@ Taps are single stationary presses — never swipes — so every press is exact.
 - **Image-pixel scripts** — `tap 842 311` means the artwork, not the screen.
 - **Tap-by-tap playback**, never swipes, so every press is exact.
 - **Grouped scripts** with a pause between groups.
-- **Adjustable delay** between taps (0–2000 ms).
-- **Pause, resume and stop**, from the app or the notification.
+- **Adjustable delay** between taps (50–2000 ms; shorter gaps would cancel the previous gesture).
+- **Pause, resume and stop**, from the app or the notification (Android 13+ asks for the notification permission once).
 - **Share-to-TapPaint** for a script sent from a notes app, a file manager or Dropbox.
 - **Works over any app**, using the Accessibility Service. No screen reading, no swipe gestures, no network.
 
@@ -112,7 +112,7 @@ app/src/main/java/com/tappaint/
   RegionOverlayView.java         dimmed overlay, aspect-locked box drawing
   TapAccessibilityService.java   dispatches the taps, notification controls
   ControlReceiver.java           notification Pause / Continue / Stop
-  ScriptShareReceiver.java       Share → TapPaint script import
+  ScriptShareActivity.java       Share → TapPaint script import
   PlaybackEngine.java            playback state machine (pure logic)
   TapScriptParser.java           script parsing (pure logic)
   RegionMath.java                image pixels → screen points (pure logic)

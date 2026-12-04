@@ -81,12 +81,12 @@ public final class MainActivity extends Activity implements TapAccessibilityServ
         continueButton.setOnClickListener(v -> TapAccessibilityService.requestContinue(this));
 
         SeekBar seek = findViewById(R.id.delay_seek);
-        seek.setMax(495); // 5 ms steps, 0–2000 ms
-        seek.setProgress((int) (state.delayMs() / 5));
+        seek.setMax(390); // 5 ms steps above the 50 ms floor, up to 2000 ms
+        seek.setProgress((int) ((state.delayMs() - AppState.MIN_DELAY_MS) / 5));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                long delay = progress * 5L;
+                long delay = AppState.MIN_DELAY_MS + progress * 5L;
                 delayLabel.setText("Delay between taps: " + delay + " ms");
                 if (fromUser) {
                     state.setDelayMs(delay);
@@ -102,7 +102,21 @@ public final class MainActivity extends Activity implements TapAccessibilityServ
             }
         });
 
+        requestNotificationPermission();
         refreshAll();
+    }
+
+    /**
+     * Android 13+ blocks notifications unless the permission is granted. Without
+     * it the Pause/Stop buttons in the shade never appear, so ask on first run.
+     */
+    private void requestNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1001);
+        }
     }
 
     @Override
