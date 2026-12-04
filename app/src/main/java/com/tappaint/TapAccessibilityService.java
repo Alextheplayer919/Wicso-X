@@ -119,6 +119,7 @@ public final class TapAccessibilityService extends AccessibilityService {
 
     private void notifyStatus(String line) {
         lastStatusLine = line;
+        OverlayService.refreshPad();
         for (PlaybackListener listener : new ArrayList<>(listeners)) {
             listener.onPlayback(engine == null ? PlaybackEngine.State.IDLE : engine.state(), line);
         }
@@ -134,6 +135,8 @@ public final class TapAccessibilityService extends AccessibilityService {
             return;
         }
         PlaybackEngine engine = state.newEngine();
+        // Never dispatch a tap onto our own floating pad.
+        engine.setBlockedArea(OverlayService.padArea());
         String blocked = engine.startBlockReason();
         if (blocked != null) {
             ToastHelper.show(context, blocked);

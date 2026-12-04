@@ -4,6 +4,9 @@
     <!-- Needed on Android 13+ so Pause/Stop in the playback notification work. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Draws the region box and the Start/Stop pad over the painting app. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -22,10 +25,10 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".RegionPickerActivity"
+        <service
+            android:name=".OverlayService"
             android:exported="false"
-            android:label="@string/region_picker_title" />
+            android:label="@string/overlay_service_label" />
 
         <service
             android:name=".TapAccessibilityService"

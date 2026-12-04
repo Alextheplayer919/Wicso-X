@@ -106,6 +106,69 @@ public class RegionMathTest {
         assertArrayEquals(new int[]{500, 1000}, bottomRight);
     }
 
+    // ---- corner resizing used by the floating overlay -------------------
+
+    @Test
+    public void onlyAHandleNearATouchCounts() {
+        Region box = new Region(100, 100, 500, 300);
+        assertEquals(RegionMath.CORNER_TOP_LEFT, RegionMath.cornerAt(box, 104, 96, 40));
+        assertEquals(RegionMath.CORNER_BOTTOM_RIGHT, RegionMath.cornerAt(box, 498, 302, 40));
+        // Middle of the box is not a handle.
+        assertEquals(RegionMath.NO_CORNER, RegionMath.cornerAt(box, 300, 200, 40));
+        // Far outside is not a handle either.
+        assertEquals(RegionMath.NO_CORNER, RegionMath.cornerAt(box, 700, 600, 40));
+    }
+
+    @Test
+    public void resizingFromACornerKeepsTheOppositeCornerFixed() {
+        Region box = new Region(100, 100, 500, 300);
+        Region resized = RegionMath.resizeFromCorner(
+                box, RegionMath.CORNER_BOTTOM_RIGHT, 700, 400, 2f, 1080, 2000);
+        assertEquals(100, resized.left);
+        assertEquals(100, resized.top);
+        assertEquals(2f, (float) resized.width() / resized.height(), 0.02f);
+        assertTrue(resized.width() > box.width());
+    }
+
+    @Test
+    public void resizingFromTheTopLeftMovesOnlyThatCorner() {
+        Region box = new Region(200, 200, 600, 400);
+        Region resized = RegionMath.resizeFromCorner(
+                box, RegionMath.CORNER_TOP_LEFT, 100, 150, 2f, 1080, 2000);
+        assertEquals(600, resized.right);
+        assertEquals(400, resized.bottom);
+        assertEquals(2f, (float) resized.width() / resized.height(), 0.02f);
+    }
+
+    @Test
+    public void resizeIsClampedToTheScreenWithoutBreakingRatio() {
+        Region box = new Region(100, 100, 500, 300);
+        Region resized = RegionMath.resizeFromCorner(
+                box, RegionMath.CORNER_BOTTOM_RIGHT, 5000, 5000, 2f, 1080, 1920);
+        assertTrue(resized.right <= 1080);
+        assertTrue(resized.bottom <= 1920);
+        assertEquals(2f, (float) resized.width() / resized.height(), 0.02f);
+    }
+
+    @Test
+    public void movingTheBoxKeepsItsSize() {
+        Region box = new Region(100, 100, 500, 300);
+        Region moved = RegionMath.translate(box, 60, 40, 1080, 2000);
+        assertEquals(160, moved.left);
+        assertEquals(140, moved.top);
+        assertEquals(box.width(), moved.width());
+        assertEquals(box.height(), moved.height());
+    }
+
+    @Test
+    public void movingTheBoxStopsAtTheScreenEdge() {
+        Region box = new Region(100, 100, 500, 300);
+        Region moved = RegionMath.translate(box, -500, -500, 1080, 2000);
+        assertEquals(0, moved.left);
+        assertEquals(0, moved.top);
+        assertEquals(box.width(), moved.width());
+    }
+
     private static void assertArrayEquals(int[] expected, int[] actual) {
         assertNotNull(actual);
         assertEquals(expected[0], actual[0]);

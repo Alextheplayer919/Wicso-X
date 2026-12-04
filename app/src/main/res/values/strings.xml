@@ -2,8 +2,10 @@
 <resources>
     <string name="app_name">TapPaint</string>
     <string name="service_label">TapPaint</string>
-    <string name="region_picker_title">Select painting region</string>
     <string name="share_target_label">Load tap script</string>
+    <string name="overlay_service_label">TapPaint overlay</string>
+    <string name="overlay_channel_name">Box and controls overlay</string>
+    <string name="overlay_channel_description">Keeps the region box and the Start/Stop pad on screen while you paint in another app.</string>
 
     <string name="service_description">Lets TapPaint send exact taps to the region you choose, so a painting app can be drawn into by script. TapPaint never reads screen content and never swipes.</string>
 

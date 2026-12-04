@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -17,14 +18,13 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * The whole setup screen: load artwork, drag the region box, load a script,
+ * The whole setup screen: load artwork, show the floating box, load a script,
  * adjust the delay, play. Deliberately one scrollable page — no navigation.
  */
 public final class MainActivity extends Activity implements TapAccessibilityService.PlaybackListener {
 
     private static final int REQUEST_IMAGE = 101;
     private static final int REQUEST_SCRIPT = 102;
-    private static final int REQUEST_REGION = 103;
 
     private AppState state;
 
@@ -71,7 +71,7 @@ public final class MainActivity extends Activity implements TapAccessibilityServ
                 .setOnClickListener(v -> openAccessibilitySettings());
         findViewById(R.id.btn_image).setOnClickListener(v -> pickImage());
         findViewById(R.id.btn_image_clear).setOnClickListener(v -> clearImage());
-        findViewById(R.id.btn_region).setOnClickListener(v -> pickRegion());
+        findViewById(R.id.btn_region).setOnClickListener(v -> showOverlay());
         findViewById(R.id.btn_region_clear).setOnClickListener(v -> clearRegion());
         findViewById(R.id.btn_load).setOnClickListener(v -> pickScript());
 
@@ -299,16 +299,40 @@ public final class MainActivity extends Activity implements TapAccessibilityServ
         refreshAll();
     }
 
-    private void pickRegion() {
+    /** Draws the box and the Start/Stop pad over other apps. */
+    private void showOverlay() {
         if (!state.hasImage()) {
             ToastHelper.show(this, "Load your image first so the box can lock to its ratio.");
             return;
         }
-        startActivityForResult(new Intent(this, RegionPickerActivity.class), REQUEST_REGION);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            ToastHelper.show(this, "Allow TapPaint to draw over other apps, then press again.");
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (ActivityNotFoundException e) {
+                ToastHelper.show(this, "Could not open the draw-over-apps setting.");
+            }
+            return;
+        }
+        Intent intent = new Intent(this, OverlayService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent);
+        } else {
+            startService(intent);
+        }
+        ToastHelper.show(this, "Box shown — switch to ibisPaint, then use the pad.");
+    }
+
+    private void hideOverlay() {
+        stopService(new Intent(this, OverlayService.class));
+        refreshRegion();
+        refreshControls();
     }
 
     private void clearRegion() {
         state.setRegion(null);
+        hideOverlay();
         refreshRegion();
         refreshControls();
     }
@@ -330,9 +354,6 @@ public final class MainActivity extends Activity implements TapAccessibilityServ
             importImage(data.getData());
         } else if (requestCode == REQUEST_SCRIPT && data != null && data.getData() != null) {
             importScript(data.getData());
-        } else if (requestCode == REQUEST_REGION) {
-            refreshRegion();
-            refreshControls();
         }
     }
 
@@ -341,9 +362,9 @@ public final class MainActivity extends Activity implements TapAccessibilityServ
         try {
             Artwork artwork = state.importArtwork(uri, name);
             ToastHelper.show(this, "Image " + artwork.width + " × " + artwork.height
-                    + " — now drag the region box.");
+                    + " — position the box over it in your painting app.");
             refreshAll();
-            pickRegion();
+            showOverlay();
         } catch (IOException e) {
             ToastHelper.show(this, e.getMessage() == null
                     ? "Could not read that image." : e.getMessage());

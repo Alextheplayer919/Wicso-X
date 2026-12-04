@@ -168,6 +168,25 @@ public class PlaybackEngineTest {
     }
 
     @Test
+    public void tapsUnderTheFloatingPadAreSkipped() {
+        // Box 0..99 maps image 0..999 -> 0..99; pad sits over the top-left square.
+        engine.setBlockedArea(new Region(0, 0, 15, 15));
+        engine.start(0);
+        // tap 0 0 would land at 0,0 — under the pad — so nothing is dispatched.
+        assertEquals(PlaybackEngine.StepType.NOTHING, engine.tick(0).type);
+        // tap 100 100 lands at 10,10 — still under the pad.
+        assertEquals(PlaybackEngine.StepType.NOTHING, engine.tick(10).type);
+        // The counts respect the pad too.
+        assertTrue(engine.countActiveTaps() < 4);
+    }
+
+    @Test
+    public void noPadMeansNothingExtraIsSkipped() {
+        engine.setBlockedArea(null);
+        assertEquals(4, engine.countActiveTaps());
+    }
+
+    @Test
     public void progressTextNamesTheCurrentGroup() {
         engine.start(0);
         engine.tick(0);
