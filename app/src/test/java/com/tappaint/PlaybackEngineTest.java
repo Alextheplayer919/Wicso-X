@@ -1,0 +1,196 @@
+package com.tappaint;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Before;
+import org.junit.Test;
+
+public class PlaybackEngineTest {
+
+    private PlaybackEngine engine;
+
+    private static final String SCRIPT =
+            "# group: base fill, color #c9a84c\n"
+                    + "tap 0 0\n"
+                    + "tap 100 100\n"
+                    + "# pause\n"
+                    + "# group: coast\n"
+                    + "tap 200 200\n"
+                    + "tap 5 5\n";
+
+    @Before
+    public void setUp() {
+        engine = new PlaybackEngine();
+        engine.setImage(1000, 1000);
+        engine.setBox(new Region(0, 0, 99, 99));
+        engine.setScript(TapScriptParser.parse(SCRIPT));
+        engine.setTapGapMs(10);
+        engine.setGroupGapMs(500);
+    }
+
+    @Test
+    public void cannotStartWithoutEverythingLoaded() {
+        PlaybackEngine empty = new PlaybackEngine();
+        assertNotNull(empty.startBlockReason());
+        assertFalse(empty.start(0));
+    }
+
+    @Test
+    public void playsTapsOneAtATimeWithADelay() {
+        assertTrue(engine.start(0));
+
+        PlaybackEngine.Step first = engine.tick(0);
+        assertEquals(PlaybackEngine.StepType.TAP, first.type);
+        assertEquals(0, first.screenX);
+        assertEquals(0, first.screenY);
+
+        // Too soon: nothing happens yet.
+        assertEquals(PlaybackEngine.StepType.NOTHING, engine.tick(5).type);
+
+        PlaybackEngine.Step second = engine.tick(10);
+        assertEquals(PlaybackEngine.StepType.TAP, second.type);
+        assertEquals(9, second.screenX);
+        assertEquals(9, second.screenY);
+    }
+
+    @Test
+    public void stopsAtAGroupBoundaryAndWaitsForContinue() {
+        engine.start(0);
+        engine.tick(0);
+        engine.tick(10);
+        PlaybackEngine.Step boundary = engine.tick(20);
+
+        assertEquals(PlaybackEngine.StepType.GROUP_BOUNDARY, boundary.type);
+        assertEquals(PlaybackEngine.State.GROUP_BOUNDARY, engine.state());
+        assertEquals(2, boundary.groupCount);
+
+        // Ticking while waiting must not fire the next group.
+        assertEquals(PlaybackEngine.StepType.NOTHING, engine.tick(60).type);
+
+        engine.continueAfterGroup(70);
+        PlaybackEngine.Step next = engine.tick(70);
+        assertEquals(PlaybackEngine.StepType.TAP, next.type);
+        assertEquals(19, next.screenX);
+        assertEquals(19, next.screenY);
+    }
+
+    @Test
+    public void skipsTapsOutsideTheImage() {
+        engine.setImage(10, 10);
+        engine.start(0);
+        engine.tick(0);          // tap 0 0 -> fires
+        engine.tick(10);         // tap 100 100 -> outside, skipped
+        engine.tick(20);         // boundary
+        engine.continueAfterGroup(30);
+        PlaybackEngine.Step skipped = engine.tick(30);
+        assertEquals(PlaybackEngine.StepType.NOTHING, skipped.type);
+
+        // tap 5 5 is inside a 10x10 image and still fires afterwards.
+        PlaybackEngine.Step last = engine.tick(40);
+        assertEquals(PlaybackEngine.StepType.TAP, last.type);
+        assertTrue(engine.skippedCount() >= 2);
+    }
+
+    @Test
+    public void pauseAndResumeDoNotLosePosition() {
+        engine.start(0);
+        engine.tick(0);
+        engine.pause();
+        assertEquals(PlaybackEngine.StepType.NOTHING, engine.tick(1000).type);
+
+        engine.resume(2000);
+        PlaybackEngine.Step resumed = engine.tick(2000);
+        assertEquals(PlaybackEngine.StepType.TAP, resumed.type);
+        assertEquals(9, resumed.screenX);
+    }
+
+    @Test
+    public void finishesAfterTheLastGroup() {
+        engine.start(0);
+        engine.tick(0);
+        engine.tick(10);
+        engine.tick(20);          // boundary
+        engine.continueAfterGroup(30);
+        engine.tick(30);
+        engine.tick(40);
+        PlaybackEngine.Step finished = engine.tick(50);
+
+        assertEquals(PlaybackEngine.StepType.FINISHED, finished.type);
+        assertEquals(PlaybackEngine.State.FINISHED, engine.state());
+        assertEquals(4, engine.tapsDone());
+        assertEquals(PlaybackEngine.StepType.FINISHED, engine.tick(60).type);
+    }
+
+    @Test
+    public void stopResetsToIdle() {
+        engine.start(0);
+        engine.tick(0);
+        engine.stop();
+        assertEquals(PlaybackEngine.State.IDLE, engine.state());
+        assertEquals(0, engine.tapsDone());
+        assertEquals(PlaybackEngine.StepType.NOTHING, engine.tick(100).type);
+    }
+
+    @Test
+    public void countsActiveAndOutOfImageTaps() {
+        assertEquals(4, engine.countActiveTaps());
+        assertEquals(0, engine.countOutOfImageTaps());
+
+        engine.setImage(50, 50);
+        assertEquals(2, engine.countActiveTaps());
+        assertEquals(2, engine.countOutOfImageTaps());
+    }
+
+    @Test
+    public void progressTextNamesTheCurrentGroup() {
+        engine.start(0);
+        engine.tick(0);
+        String text = engine.progressText();
+        assertTrue(text.contains("Group 1 of 2"));
+        assertTrue(text.contains("base fill"));
+        assertTrue(text.contains("1 of 4 taps"));
+    }
+
+    @Test
+    public void groupBoundaryTextAsksForAToolChange() {
+        engine.start(0);
+        engine.tick(0);
+        engine.tick(10);
+        engine.tick(20);
+        assertTrue(engine.progressText().contains("change tool"));
+    }
+
+    @Test
+    public void delayIsClampedToSaneBounds() {
+        engine.setTapGapMs(-50);
+        assertEquals(0, engine.tapGapMs());
+        engine.setTapGapMs(999999);
+        assertEquals(2000, engine.tapGapMs());
+    }
+
+    @Test
+    public void aTapExactlyOnTheBoxEdgeStillFires() {
+        PlaybackEngine tiny = new PlaybackEngine();
+        tiny.setImage(2, 2);
+        tiny.setBox(new Region(100, 100, 199, 199));
+        tiny.setScript(TapScriptParser.parse("tap 1 1\n"));
+        tiny.start(0);
+        PlaybackEngine.Step step = tiny.tick(0);
+        assertEquals(PlaybackEngine.StepType.TAP, step.type);
+        assertEquals(199, step.screenX);
+        assertEquals(199, step.screenY);
+    }
+
+    @Test
+    public void notReadyBeforeAnImageIsLoaded() {
+        PlaybackEngine noImage = new PlaybackEngine();
+        noImage.setBox(new Region(0, 0, 10, 10));
+        noImage.setScript(TapScriptParser.parse("tap 1 1\n"));
+        assertNotNull(noImage.startBlockReason());
+        assertFalse(noImage.start(0));
+    }
+}

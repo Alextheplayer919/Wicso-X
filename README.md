@@ -1,56 +1,136 @@
-# WicsoX
+# TapPaint
 
-A free, local-first workspace for maps you create elsewhere. **Interface and hosting release v0.4.0** — not a map generator or simulator.
+**Plays back a list of exact screen taps inside a region you choose, so a painting app can be drawn into by script.**
 
-## Run
+TapPaint is an Android app that taps the screen for you from a coordinate list. You drag a box over the part of the canvas you want to work in, load a tap script, and it presses each point one at a time. **Scripts are written in your image's own pixel coordinates** — TapPaint converts each one to the matching screen point inside the box, and taps that fall outside the image or the box are skipped.
 
-Node 22.12+ and npm:
+Built for map making in ibisPaint: bucket taps for base fills, brush taps for coastlines, borders and texture.
 
-```sh
-npm ci
-npm run dev
+> **Status:** the repository currently contains the v1.0.0 workspace — the app shell and its tested tap logic. This is not a published or store-ready build. The APK is compiled by GitHub Actions on every push.
+
+---
+
+## How it works
+
+1. **Load your image.** TapPaint reads its width and height. The image is only used for its dimensions and a preview; it is never uploaded or modified.
+2. **Write or load a script** in the image's pixel coordinates (`tap 842 311` = 842 px across, 311 px down on the artwork).
+3. **Drag the region box** over wherever the image sits on screen. The box locks to the image's aspect ratio, so the image → screen conversion stays accurate on both axes.
+4. **Press Start.** TapPaint converts each tap, checks it lands inside the box, and presses it. Taps outside the image or box are skipped and counted.
+5. **At the end of each group it pauses** so you can change brush, colour or tool in your painting app, then you press **Continue**.
+
+Taps are single stationary presses — never swipes — so every press is exact. Playback runs over other apps through Android's Accessibility Service, with a notification carrying **Pause / Continue / Stop**.
+
+## Features
+
+- **Image import** — width and height are read from the file; a private copy is kept for the preview.
+- **Region box** locked to the image's aspect ratio, ignored taps outside it.
+- **Image-pixel scripts** — `tap 842 311` means the artwork, not the screen.
+- **Tap-by-tap playback**, never swipes, so every press is exact.
+- **Grouped scripts** with a pause between groups.
+- **Adjustable delay** between taps (0–2000 ms).
+- **Pause, resume and stop**, from the app or the notification.
+- **Share-to-TapPaint** for a script sent from a notes app, a file manager or Dropbox.
+- **Works over any app**, using the Accessibility Service. No screen reading, no swipe gestures, no network.
+
+## Script format
+
+Plain text, one tap per line, grouped under colour or tool headers:
+
+```text
+# group: base fill, color #c9a84c
+tap 412 880
+tap 530 910
+
+# pause
+
+# group: coast dots
+
+tap 300 700
+tap 304 702
 ```
 
-Open the displayed URL. Choose **Import** or drop a PNG, JPEG/JPG, or WebP image. PNG and JPEG are both first-class inputs; `.jpg`, `.jpeg`, `.jfif`, `.pjpeg` and `.pjp` are recognised as JPEG variants. The imported source bytes are preserved unchanged. Drag to pan, scroll or pinch to zoom, press **F** to fit or **1** for 1:1 scale. Original artwork is locked, preserved byte-for-byte, and downloadable from the details card. Use the project name in the top bar to rename your world and add notes. **Save** downloads a portable archive; **Open** restores a ZIP. Replacing a loaded project requires confirmation and requests a backup ZIP first; invalid imports leave the previous project intact.
+- `# group: <label>` starts a group; an optional `color #rrggbb` is kept for reference.
+- `tap x y` adds a point. `x y`, `x, y` and `x,y` are also accepted, so coordinates copied from a spreadsheet work.
+- `# pause` ends the current group and inserts the tool-change stop.
+- Any other `#` or `//` line is a comment. Blank lines are ignored.
+- Unreadable lines are skipped and reported in the app rather than failing the whole file.
 
-**Browser sessions are in memory only. Download a ZIP to keep your work and check your downloads.** There is no autosave, split/merge, PSD import or Android APK yet. Territory tracing, vertex editing, country dossiers and flags are available. War and infrastructure controls are roadmap placeholders. Maps are not uploaded. No accounts, backend, remote tiles, paid API or AI.
+Coordinates are always in the imported image's pixel space. A tap at the bottom-right pixel of a 2000 × 1000 image is `tap 1999 999`.
 
-See [image and map-file format policy](docs/IMAGE_FORMATS.md) for the supported formats, export rules, layered-art plans and geographic-data roadmap.
+## Build the APK
 
-## Interface
+The GitHub Actions workflow in [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) builds, tests and publishes the APK:
 
-The shell is deliberately small:
+| Trigger | Result |
+| --- | --- |
+| Push to any branch / pull request | Unit tests run, debug + release APKs built, uploaded as the **TapPaint-apk** workflow artifact |
+| Push to `main` | Same, plus a rolling `build-apk` prerelease with the newest APKs |
+| Tag `v*` (e.g. `v1.0.0`) | Release APKs attached to that GitHub Release |
 
-- **Top bar** — WicsoX, the project name (click to edit name and notes), and **Import / Open / Save**, plus a theme switch and **Quick guide**.
-- **Left rail** — import, fit, artwork visibility, and **Countries & regions**.
-- **Canvas** — the map itself. A details card sits top-right with dimensions, file size and format; zoom controls sit bottom-right; territory tools appear bottom-left while tracing.
-- **Footer** — status, current file, keyboard hints and the roadmap.
+APK files are named `TapPaint-<version>-debug.apk` and `TapPaint-<version>-release-unsigned.apk`.
 
-Dark and light themes share one set of CSS custom properties on `:root`; the theme switch is stored in `localStorage` and defaults to the operating-system preference.
-
-## Territories and countries
-
-Use **Trace territory** to place three or more vertices on the artwork and **Finish trace** to assign a country. Click a territory to edit its record or boundary. **Countries & regions** opens dossiers and country creation. Undo/redo restores the last 50 mapping edits. **Save** includes all supported mapping records and flag images. See [mapping tools and limits](docs/MAPPING.md).
-
-## Validate
+To build locally you need JDK 17 and the Android SDK (platform 35, build-tools 35):
 
 ```sh
-npm test
-npm run build
-npm run preview
+./gradlew testDebugUnitTest   # pure-logic unit tests
+./gradlew assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease     # unsigned release APK
 ```
 
-`node tests/browser.mjs`, `node tests/portability.mjs` and `node tests/mapping.mjs` run integration tests against the running site; set `TEST_URL` to the dev or preview URL you want to check. They use Playwright plus a bundled headless Chromium (test-only dependency). On Linux, Chromium needs system libraries including NSS/NSPR. Screenshots go to ignored `test-results/`.
+The wrapper jar ships in `gradle/wrapper/`, so only JDK 17 and the SDK are needed — no Gradle install.
+
+### Signing a release APK
+
+Release builds are unsigned. For a sideloadable signed APK, create a keystore and add the four values as repository secrets, then apply them in `app/build.gradle.kts`:
+
+```sh
+keytool -genkey -v -keystore tappaint.jks -keyalg RSA -keysize 2048 -validity 10000 -alias tappaint
+```
+
+| Secret | Value |
+| --- | --- |
+| `KEYSTORE_BASE64` | `base64 -w0 tappaint.jks` |
+| `KEYSTORE_PASSWORD` | keystore password |
+| `KEY_ALIAS` | `tappaint` |
+| `KEY_PASSWORD` | key password |
+
+`*.jks` and `keystore.properties` are git-ignored on purpose — never commit signing material.
+
+## Install and run on a phone
+
+1. Sideload the debug APK (`adb install TapPaint-1.0.0-debug.apk` or open it on the device).
+2. Open TapPaint, press **Open accessibility settings**, and enable **TapPaint**.
+3. Load your image, then drag the region box over the image as it appears in your painting app.
+4. Load the script, set the delay, press **Start**, and switch to the painting app.
+
+## Repository layout
+
+```
+app/src/main/java/com/tappaint/
+  MainActivity.java              one-page setup screen
+  RegionPickerActivity.java      full-screen box drag
+  RegionOverlayView.java         dimmed overlay, aspect-locked box drawing
+  TapAccessibilityService.java   dispatches the taps, notification controls
+  ControlReceiver.java           notification Pause / Continue / Stop
+  ScriptShareReceiver.java       Share → TapPaint script import
+  PlaybackEngine.java            playback state machine (pure logic)
+  TapScriptParser.java           script parsing (pure logic)
+  RegionMath.java                image pixels → screen points (pure logic)
+  Region.java, Numbers.java      geometry helpers
+  AppState.java, Artwork.java    persisted setup and artwork copy
+app/src/test/java/com/tappaint/ JVM unit tests for the pure logic
+docs/                            script format, design notes, testing
+```
+
+## Limits and privacy
+
+- No network permission, no accounts, no analytics. Artwork and scripts stay on the device.
+- The accessibility service performs gestures only; it does not read screen content or accessibility events.
+- TapPaint sends taps, so it can also press things outside your painting app if a script points there. The region box is the guard — keep it tight to the canvas, and press **Stop** if a script behaves unexpectedly.
+- Gesture dispatch may be refused while a system dialog, permission prompt or secure window is in front; that tap is dropped and playback continues.
 
 ## Documentation
 
-Start with the [progress report and prioritized remaining work](docs/PROGRESS.md) for the current implementation status, testing evidence, limitations, and deployment/mobile handoff.
-
-- [Research, architecture, proposed ZIP format and milestones](docs/ARCHITECTURE.md)
-- [Cloudflare Pages deployment and configuration](docs/DEPLOYMENT.md)
-- [Implemented ZIP format and safety limits](docs/PROJECT_FORMAT.md)
-- [Test results and remaining limitations](docs/TESTING.md)
-
-Static Vite/TypeScript + Leaflet CRS.Simple; no geographic assumptions. Initial import guards: 100 MiB compressed size, 64 megapixels, 16,384 pixels per edge. Very large images may still exceed device memory during decoding. Source artwork is never resized or recompressed.
-
-Cloudflare Pages is the intended host: build `npm run build`, publish `dist`, use Node.js `22.12.0`, and connect the GitHub repository. The actual Cloudflare account connection and deployment have not been performed. Future Android packaging will reuse this web build and portable project format.
+- [Script format details](docs/SCRIPT_FORMAT.md)
+- [Design and playback model](docs/DESIGN.md)
+- [Testing and the CI build](docs/TESTING.md)

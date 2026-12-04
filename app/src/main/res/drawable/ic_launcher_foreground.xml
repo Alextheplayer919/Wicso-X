@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- region box -->
+    <path
+        android:pathData="M34,36 h40 v36 h-40 z"
+        android:strokeColor="#C9A84C"
+        android:strokeWidth="2.5"
+        android:fillColor="#00000000" />
+    <!-- tap dots -->
+    <path
+        android:pathData="M45,48 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0"
+        android:fillColor="#F2EADF" />
+    <path
+        android:pathData="M63,52 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0"
+        android:fillColor="#C9A84C" />
+    <path
+        android:pathData="M52,62 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0"
+        android:fillColor="#F2EADF" />
+</vector>

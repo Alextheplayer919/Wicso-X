@@ -1,0 +1,332 @@
+package com.tappaint;
+
+/**
+ * The tap-by-tap playback state machine.
+ *
+ * <p>Pure logic, no Android types: the accessibility service calls
+ * {@link #tick(long)} on a timer and performs whatever {@link Step} comes back.
+ * That keeps the tricky part — ordering, delays, group pauses, skipping points
+ * that fall outside the image or the box — unit testable on the JVM.
+ */
+public final class PlaybackEngine {
+
+    public enum State {
+        IDLE,
+        RUNNING,
+        /** Finished a group; waiting for the painter to press Continue. */
+        GROUP_BOUNDARY,
+        PAUSED,
+        FINISHED
+    }
+
+    public enum StepType {
+        /** Press this point. */
+        TAP,
+        /** Nothing to do yet — call back later. */
+        NOTHING,
+        /** A group ended. Change tool/colour, then call {@link #continueAfterGroup(long)}. */
+        GROUP_BOUNDARY,
+        /** Every group has played. */
+        FINISHED
+    }
+
+    public static final class Step {
+        public final StepType type;
+        public final int screenX;
+        public final int screenY;
+        public final int groupIndex;
+        public final int groupCount;
+        public final String groupLabel;
+        public final int tapsDone;
+        public final int tapCount;
+        public final int skipped;
+
+        private Step(StepType type, int screenX, int screenY, int groupIndex, int groupCount,
+                     String groupLabel, int tapsDone, int tapCount, int skipped) {
+            this.type = type;
+            this.screenX = screenX;
+            this.screenY = screenY;
+            this.groupIndex = groupIndex;
+            this.groupCount = groupCount;
+            this.groupLabel = groupLabel;
+            this.tapsDone = tapsDone;
+            this.tapCount = tapCount;
+            this.skipped = skipped;
+        }
+
+        static Step of(StepType type) {
+            return new Step(type, 0, 0, 0, 0, null, 0, 0, 0);
+        }
+
+        public boolean isTap() {
+            return type == StepType.TAP;
+        }
+    }
+
+    private TapScript script;
+    private Region box;
+    private int imageWidth;
+    private int imageHeight;
+    private long tapGapMs = 60;
+    private long groupGapMs = 400;
+
+    private State state = State.IDLE;
+    private int groupIndex;
+    private int tapIndex;
+    private long nextTapAt;
+    private int tapsDone;
+    private int skipped;
+    private int lastGroupCount;
+
+    public void setScript(TapScript script) {
+        this.script = script;
+        reset();
+    }
+
+    public TapScript script() {
+        return script;
+    }
+
+    public void setBox(Region box) {
+        this.box = box;
+    }
+
+    public Region box() {
+        return box;
+    }
+
+    public void setImage(int width, int height) {
+        this.imageWidth = width;
+        this.imageHeight = height;
+    }
+
+    public int imageWidth() {
+        return imageWidth;
+    }
+
+    public int imageHeight() {
+        return imageHeight;
+    }
+
+    public boolean hasImage() {
+        return imageWidth > 0 && imageHeight > 0;
+    }
+
+    public void setTapGapMs(long millis) {
+        this.tapGapMs = Numbers.clamp(millis, 0, 2000);
+    }
+
+    public long tapGapMs() {
+        return tapGapMs;
+    }
+
+    public void setGroupGapMs(long millis) {
+        this.groupGapMs = Numbers.clamp(millis, 0, 10000);
+    }
+
+    public State state() {
+        return state;
+    }
+
+    public int tapsDone() {
+        return tapsDone;
+    }
+
+    public int skippedCount() {
+        return skipped;
+    }
+
+    public int tapCount() {
+        return script == null ? 0 : script.tapCount();
+    }
+
+    public void reset() {
+        state = State.IDLE;
+        groupIndex = 0;
+        tapIndex = 0;
+        tapsDone = 0;
+        skipped = 0;
+        nextTapAt = 0;
+        lastGroupCount = script == null ? 0 : script.groupCount();
+    }
+
+    public boolean canStart() {
+        return script != null && !script.isEmpty() && box != null && hasImage();
+    }
+
+    /** @return null when playback cannot start, otherwise the reason-free start. */
+    public String startBlockReason() {
+        if (script == null || script.isEmpty()) {
+            return "Load a tap script first.";
+        }
+        if (!hasImage()) {
+            return "Load the artwork first so taps can be converted.";
+        }
+        if (box == null) {
+            return "Drag a region box over the artwork first.";
+        }
+        if (!box.isUsable()) {
+            return "That region box is too small.";
+        }
+        return null;
+    }
+
+    public boolean start(long now) {
+        if (startBlockReason() != null) {
+            return false;
+        }
+        state = State.RUNNING;
+        groupIndex = 0;
+        tapIndex = 0;
+        tapsDone = 0;
+        skipped = 0;
+        nextTapAt = now;
+        return true;
+    }
+
+    public void pause() {
+        if (state == State.RUNNING) {
+            state = State.PAUSED;
+        }
+    }
+
+    public void resume(long now) {
+        if (state == State.PAUSED) {
+            state = State.RUNNING;
+            nextTapAt = now;
+        }
+    }
+
+    /** Resume the next group; its first tap plays on the next tick. */
+    public void continueAfterGroup(long now) {
+        if (state == State.GROUP_BOUNDARY) {
+            state = State.RUNNING;
+            nextTapAt = Math.max(0, now);
+        }
+    }
+
+    public void stop() {
+        state = State.IDLE;
+        groupIndex = 0;
+        tapIndex = 0;
+        tapsDone = 0;
+        skipped = 0;
+    }
+
+    /**
+     * Advances the machine. Returns {@link StepType#NOTHING} when it is not yet
+     * time for the next tap, so the caller can simply schedule another tick.
+     */
+    public Step tick(long now) {
+        if (state == State.FINISHED) {
+            return Step.of(StepType.FINISHED);
+        }
+        if (state != State.RUNNING) {
+            return Step.of(StepType.NOTHING);
+        }
+        if (now < nextTapAt) {
+            return Step.of(StepType.NOTHING);
+        }
+        if (script == null || groupIndex >= script.groups.size()) {
+            state = State.FINISHED;
+            return Step.of(StepType.FINISHED);
+        }
+
+        TapScript.Group group = script.groups.get(groupIndex);
+
+        if (tapIndex >= group.taps.size()) {
+            boolean lastGroup = groupIndex >= script.groups.size() - 1;
+            if (lastGroup) {
+                state = State.FINISHED;
+                return Step.of(StepType.FINISHED);
+            }
+            state = State.GROUP_BOUNDARY;
+            nextTapAt = now + groupGapMs;
+            Step boundary = new Step(StepType.GROUP_BOUNDARY, 0, 0,
+                    groupIndex + 1, script.groupCount(), group.label,
+                    tapsDone, script.tapCount(), skipped);
+            groupIndex++;
+            tapIndex = 0;
+            lastGroupCount = group.taps.size();
+            return boundary;
+        }
+
+        TapScript.Tap tap = group.taps.get(tapIndex);
+        tapIndex++;
+        tapsDone++;
+
+        int[] screen = RegionMath.imageToScreen(tap.x, tap.y, imageWidth, imageHeight, box);
+        if (screen == null) {
+            skipped++;
+            nextTapAt = now + tapGapMs;
+            return new Step(StepType.NOTHING, 0, 0, groupIndex, script.groupCount(),
+                    group.label, tapsDone, script.tapCount(), skipped);
+        }
+
+        nextTapAt = now + tapGapMs;
+        return new Step(StepType.TAP, screen[0], screen[1], groupIndex, script.groupCount(),
+                group.label, tapsDone, script.tapCount(), skipped);
+    }
+
+    /** How long the caller should wait before calling tick again. */
+    public long millisUntilNextTick(long now) {
+        if (state == State.GROUP_BOUNDARY) {
+            return groupGapMs;
+        }
+        long delta = nextTapAt - now;
+        return Math.max(1, delta);
+    }
+
+    /** Counts how many taps of the loaded script would actually fire. */
+    public int countActiveTaps() {
+        if (script == null || !hasImage() || box == null) {
+            return 0;
+        }
+        int active = 0;
+        for (TapScript.Tap tap : script.allTaps()) {
+            if (RegionMath.imageToScreen(tap.x, tap.y, imageWidth, imageHeight, box) != null) {
+                active++;
+            }
+        }
+        return active;
+    }
+
+    public int countOutOfImageTaps() {
+        if (script == null || !hasImage()) {
+            return 0;
+        }
+        int outside = 0;
+        for (TapScript.Tap tap : script.allTaps()) {
+            if (tap.x < 0 || tap.y < 0 || tap.x >= imageWidth || tap.y >= imageHeight) {
+                outside++;
+            }
+        }
+        return outside;
+    }
+
+    /** "Group 2 of 5 · coastline — 18 of 240 taps" for the progress line. */
+    public String progressText() {
+        if (script == null) {
+            return "Idle";
+        }
+        if (state == State.FINISHED) {
+            return "Finished · " + tapsDone + " taps" + skippedSuffix();
+        }
+        if (state == State.GROUP_BOUNDARY) {
+            return "Paused after group " + Math.max(1, groupIndex) + " of " + script.groupCount()
+                    + " · change tool, then continue";
+        }
+        if (script.groups.isEmpty()) {
+            return "Idle";
+        }
+        int gi = Math.min(groupIndex, script.groups.size() - 1);
+        TapScript.Group g = script.groups.get(gi);
+        String label = g.label == null || g.label.isEmpty() ? "Group" : g.label;
+        return "Group " + (gi + 1) + " of " + script.groupCount() + " · " + label
+                + " — " + tapsDone + " of " + script.tapCount() + " taps" + skippedSuffix();
+    }
+
+    private String skippedSuffix() {
+        return skipped == 0 ? "" : " · " + skipped + " skipped";
+    }
+}
