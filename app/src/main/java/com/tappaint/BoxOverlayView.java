@@ -108,7 +108,8 @@ public final class BoxOverlayView extends View {
         invalidate();
     }
 
-    public Region box() {
+    /** @return the current box, or null before the first layout. */
+    public Region getBox() {
         return box;
     }
 

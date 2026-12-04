@@ -200,8 +200,8 @@ public final class OverlayService extends Service {
             // The window is laid out in screen space, so the saved box is used as is.
             if (state.region() == null) {
                 boxView.ensureBox(w, h);
-                if (state.region() == null && boxView.box() != null) {
-                    state.setRegion(boxView.box());
+                if (state.region() == null && boxView.getBox() != null) {
+                    state.setRegion(boxView.getBox());
                 }
             } else {
                 boxView.setBox(state.region());
@@ -243,8 +243,8 @@ public final class OverlayService extends Service {
             return;
         }
         // Playback needs a saved box; commit what is on screen first.
-        if (boxView.box() != null) {
-            state.setRegion(boxView.box());
+        if (boxView.getBox() != null) {
+            state.setRegion(boxView.getBox());
         }
         String blocked = state.newEngine().startBlockReason();
         if (blocked != null) {
