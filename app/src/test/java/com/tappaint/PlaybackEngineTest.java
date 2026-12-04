@@ -120,13 +120,13 @@ public class PlaybackEngineTest {
         engine.resume(10);                      // right state: revives
         assertEquals(PlaybackEngine.State.RUNNING, engine.state());
 
-        engine.tick(10);
-        engine.tick(20);
-        PlaybackEngine.Step boundary = engine.tick(30);
+        // Tap 1 played before the pause; tap 2 and the group stop are still due.
+        assertEquals(PlaybackEngine.StepType.TAP, engine.tick(10).type);
+        PlaybackEngine.Step boundary = engine.tick(20);
         assertEquals(PlaybackEngine.StepType.GROUP_BOUNDARY, boundary.type);
-        engine.resume(40);                      // wrong state: must not skip the stop
+        engine.resume(30);                      // wrong state: must not skip the stop
         assertEquals(PlaybackEngine.State.GROUP_BOUNDARY, engine.state());
-        engine.continueAfterGroup(40);          // right state: moves on
+        engine.continueAfterGroup(30);          // right state: moves on
         assertEquals(PlaybackEngine.State.RUNNING, engine.state());
     }
 
