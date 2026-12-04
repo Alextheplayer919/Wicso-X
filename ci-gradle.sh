@@ -17,6 +17,14 @@ if [ "$status" -ne 0 ]; then
         safe=$(printf '%s' "$line" | tr -d '\r' | sed 's/%/%25/g')
         echo "::error title=Gradle ${task}::${safe}"
       done
+  # javac puts the file, the missing symbol and its location on following lines.
+  grep -A3 "error:" "$log" \
+    | grep -E "error:|symbol:|location:" \
+    | head -n 20 \
+    | while IFS= read -r line; do
+        safe=$(printf '%s' "$line" | tr -d '\r' | sed 's/%/%25/g')
+        echo "::error title=Compiler::${safe}"
+      done
   grep -E "FAILED$" "$log" | head -n 10 \
     | while IFS= read -r line; do
         safe=$(printf '%s' "$line" | tr -d '\r' | sed 's/%/%25/g')
