@@ -40,6 +40,7 @@ public final class BoxOverlayView extends View {
     private Region box;
     private float ratio = 1f;
     private int imageWidth;
+    private int imageHeight;
 
     private boolean editing;
 
@@ -87,6 +88,7 @@ public final class BoxOverlayView extends View {
 
     public void setImage(int width, int height) {
         this.imageWidth = width;
+        this.imageHeight = height;
         this.ratio = RegionMath.ratioOf(width, height);
         invalidate();
     }
@@ -115,7 +117,7 @@ public final class BoxOverlayView extends View {
 
     /** Gives a usable box the first time the overlay is shown. */
     public void ensureBox(int screenWidth, int screenHeight) {
-        if (box == null && imageWidth > 0 && screenWidth > 0) {
+        if (box == null && imageWidth > 0 && imageHeight > 0 && screenWidth > 0) {
             box = RegionMath.fitScreen(imageWidth, imageHeight, screenWidth, screenHeight);
             if (listener != null) {
                 listener.onBoxChanged(box);
