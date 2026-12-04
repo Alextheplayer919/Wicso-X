@@ -63,6 +63,21 @@ jobs:
       - name: Run unit tests
         run: sh ci-gradle.sh testDebugUnitTest
 
+      # Cheap guard against the one mistake that would break playback: a box
+      # window that can receive touches while a script is running.
+      - name: Verify overlay window flags
+        run: |
+          fail() { echo "::error title=Overlay guard::$1"; exit 1; }
+          grep -q 'FLAG_NOT_TOUCHABLE' app/src/main/java/com/tappaint/OverlayService.java \
+            || fail "OverlayService does not use FLAG_NOT_TOUCHABLE"
+          grep -q 'if (!editing) {' app/src/main/java/com/tappaint/OverlayService.java \
+            || fail "the box is not made inert outside edit mode"
+          grep -q 'FLAG_NOT_FOCUSABLE' app/src/main/java/com/tappaint/OverlayService.java \
+            || fail "overlay windows must never take focus"
+          grep -q 'setBlockedArea' app/src/main/java/com/tappaint/TapAccessibilityService.java \
+            || fail "playback does not skip the pad area"
+          echo "Overlay windows are non-focusable and inert during playback."
+
       - name: Build debug APK
         run: sh ci-gradle.sh assembleDebug
 
@@ -92,6 +107,15 @@ jobs:
           path: artifacts/*.apk
           if-no-files-found: error
           retention-days: 90
+
+      - name: Upload Gradle logs if the build fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-logs
+          path: gradle-*.log
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload unit-test report if tests fail
         if: failure()

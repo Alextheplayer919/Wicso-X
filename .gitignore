@@ -20,3 +20,6 @@ keystore.properties
 # OS noise
 .DS_Store
 Thumbs.db
+
+# CI logs
+/gradle-*.log
