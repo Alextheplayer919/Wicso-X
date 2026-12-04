@@ -30,7 +30,7 @@ Taps are single stationary presses — never swipes — so every press is exact.
 - **Adjustable delay** between taps (50–2000 ms; shorter gaps would cancel the previous gesture).
 - **Pause, resume and stop**, from the app, the floating pad or the notification (Android 13+ asks for the notification permission once).
 - **Share-to-TapPaint** for a script sent from a notes app, a file manager or Dropbox.
-- **Works over any app**, using the Accessibility Service. No screen reading, no swipe gestures, no network.
+- **Works over any app** — the box and the Start/Stop pad are a floating overlay (draw-over-apps permission, `specialUse` foreground service), and the taps come from the Accessibility Service. No screen reading, no swipe gestures, no network.
 
 ## Script format
 
@@ -99,7 +99,7 @@ keytool -genkey -v -keystore tappaint.jks -keyalg RSA -keysize 2048 -validity 10
 ## Install and run on a phone
 
 1. Sideload the debug APK (`adb install TapPaint-1.0.0-debug.apk` or open it on the device).
-2. Open TapPaint, press **Open accessibility settings**, and enable **TapPaint**.
+2. Open TapPaint and enable **TapPaint** in **Open accessibility settings**, plus **draw over other apps** when it asks (needed for the floating box).
 3. Load your image, then drag the region box over the image as it appears in your painting app.
 4. Load the script, set the delay, press **Start**, and switch to the painting app.
 

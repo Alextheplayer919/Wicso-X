@@ -76,7 +76,16 @@ jobs:
             || fail "overlay windows must never take focus"
           grep -q 'setBlockedArea' app/src/main/java/com/tappaint/TapAccessibilityService.java \
             || fail "playback does not skip the pad area"
-          echo "Overlay windows are non-focusable and inert during playback."
+          # A foreground service without these crashes on first start.
+          grep -q 'android.permission.FOREGROUND_SERVICE"' app/src/main/AndroidManifest.xml \
+            || fail "OverlayService is a foreground service but FOREGROUND_SERVICE is not declared"
+          grep -q 'FOREGROUND_SERVICE_SPECIAL_USE' app/src/main/AndroidManifest.xml \
+            || fail "the specialUse foreground-service permission is missing"
+          grep -q 'android:foregroundServiceType="specialUse"' app/src/main/AndroidManifest.xml \
+            || fail "OverlayService does not declare its foregroundServiceType"
+          grep -q 'FOREGROUND_SERVICE_TYPE_SPECIAL_USE' app/src/main/java/com/tappaint/OverlayService.java \
+            || fail "startForeground does not pass the service type on Android 14+"
+          echo "Overlay windows are non-focusable and inert during playback; FGS declared."
 
       - name: Build debug APK
         run: sh ci-gradle.sh assembleDebug

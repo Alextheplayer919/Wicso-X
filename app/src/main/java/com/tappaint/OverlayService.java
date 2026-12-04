@@ -82,11 +82,32 @@ public final class OverlayService extends Service {
         super.onCreate();
         state = AppState.get(this);
         windowManager = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-        startForeground(NOTIFICATION_ID, buildNotification());
+        startAsForeground();
+    }
+
+    /**
+     * Android 14+ requires the foreground-service type to be passed explicitly,
+     * and the manifest must declare FOREGROUND_SERVICE plus the matching
+     * per-type permission (see AndroidManifest.xml).
+     */
+    private void startAsForeground() {
+        Notification notification = buildNotification();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && !android.provider.Settings.canDrawOverlays(this)) {
+            ToastHelper.show(this, "Allow TapPaint to draw over other apps first.");
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (intent != null && ControlReceiver.ACTION_STOP.equals(intent.getAction())
                 && intent.getBooleanExtra("close", false)) {
             stopSelf();

@@ -7,6 +7,11 @@
     <!-- Draws the region box and the Start/Stop pad over the painting app. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- The overlay is a foreground service so Android keeps it alive while you
+         paint in another app. specialUse is the matching type on Android 14+. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -28,7 +33,12 @@
         <service
             android:name=".OverlayService"
             android:exported="false"
-            android:label="@string/overlay_service_label" />
+            android:foregroundServiceType="specialUse"
+            android:label="@string/overlay_service_label">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows a control overlay for tap playback over a painting app" />
+        </service>
 
         <service
             android:name=".TapAccessibilityService"

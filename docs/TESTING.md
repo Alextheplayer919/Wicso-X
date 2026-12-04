@@ -66,7 +66,10 @@ If unit tests fail, the HTML test report is uploaded as `unit-test-report`.
 9. Confirm the playback notification appears on Android 13+ (grant the
    notification permission when asked) and that its **Continue** resumes a
    paused run, not only a group stop.
-10. Run the calibration script below and check all four dots land on the box
+10. Tap **Show box on screen**: the overlay should appear over ibisPaint without a
+    crash, with a "Box is on the canvas" notification. Pressing **Clear** or the
+    notification's **Hide box** should remove it.
+11. Run the calibration script below and check all four dots land on the box
     corners; if they are all offset by the same amount, the region-to-screen
     conversion needs revisiting.
 
