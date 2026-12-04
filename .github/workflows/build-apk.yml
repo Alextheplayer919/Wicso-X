@@ -144,17 +144,23 @@ jobs:
           draft: false
 
       - name: Publish APK to the build-apk prerelease
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-apk"
+          # The debug APK is the one that installs; release is unsigned.
+          NOTES="Rolling build from \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA:0:7}.
+          Download **TapPaint-$APK_VERSION-debug.apk** and sideload it.
+          Requires \"draw over other apps\" plus the TapPaint accessibility service."
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES" >/dev/null
             gh release upload "$TAG" artifacts/*.apk --clobber
           else
             gh release create "$TAG" artifacts/*.apk \
               --prerelease \
               --target "$GITHUB_SHA" \
               --title "TapPaint latest APK build" \
-              --notes "Rolling build from \`main\`. Debug APK for sideloading; the release APK is unsigned."
+              --notes "$NOTES"
           fi
+          echo "Download: $(gh release view "$TAG" --json url --jq .url)"
