@@ -1,0 +1,114 @@
+package com.tappaint;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public class RegionMathTest {
+
+    private static final int IMAGE_W = 2000;
+    private static final int IMAGE_H = 1000;
+
+    @Test
+    public void cornersOfTheImageMapToCornersOfTheBox() {
+        Region box = new Region(100, 200, 600, 400);
+        assertArrayEquals(new int[]{100, 200},
+                RegionMath.imageToScreen(0, 0, IMAGE_W, IMAGE_H, box));
+        assertArrayEquals(new int[]{600, 400},
+                RegionMath.imageToScreen(IMAGE_W - 1, IMAGE_H - 1, IMAGE_W, IMAGE_H, box));
+    }
+
+    @Test
+    public void centreOfTheImageMapsToTheMiddleOfTheBox() {
+        Region box = new Region(0, 0, 1000, 500);
+        int[] mid = RegionMath.imageToScreen(999, 499, IMAGE_W, IMAGE_H, box);
+        assertNotNull(mid);
+        assertEquals(500, mid[0], 1);
+        assertEquals(250, mid[1], 1);
+    }
+
+    @Test
+    public void aKnownPointScalesPredictably() {
+        // 25% across a 2000 px image, 40% down a 1000 px image.
+        Region box = new Region(100, 100, 900, 500);
+        int[] point = RegionMath.imageToScreen(500, 400, IMAGE_W, IMAGE_H, box);
+        assertArrayEquals(new int[]{300, 260}, point);
+    }
+
+    @Test
+    public void tapsOutsideTheImageAreSkipped() {
+        Region box = new Region(0, 0, 800, 400);
+        assertNull(RegionMath.imageToScreen(2000, 10, IMAGE_W, IMAGE_H, box));
+        assertNull(RegionMath.imageToScreen(10, 1000, IMAGE_W, IMAGE_H, box));
+        assertNull(RegionMath.imageToScreen(-1, 10, IMAGE_W, IMAGE_H, box));
+    }
+
+    @Test
+    public void missingBoxOrImageSkipsTheTap() {
+        assertNull(RegionMath.imageToScreen(1, 1, IMAGE_W, IMAGE_H, null));
+        assertNull(RegionMath.imageToScreen(1, 1, 0, 0, new Region(0, 0, 10, 10)));
+    }
+
+    @Test
+    public void dragLocksToTheImageRatioWhicheverAxisIsLonger() {
+        Region wide = RegionMath.fitDrag(100, 100, 500, 130, 2f, 1080, 2000);
+        assertEquals(400, wide.width(), 1);
+        assertEquals(200, wide.height(), 1);
+
+        Region tall = RegionMath.fitDrag(100, 100, 140, 400, 2f, 1080, 2000);
+        assertEquals(600, tall.width(), 1);
+        assertEquals(300, tall.height(), 1);
+    }
+
+    @Test
+    public void dragCanRunUpAndLeft() {
+        Region box = RegionMath.fitDrag(500, 500, 300, 400, 2f, 1080, 2000);
+        assertTrue(box.left < 500);
+        assertTrue(box.top < 500);
+        assertEquals(2f, (float) box.width() / box.height(), 0.01f);
+    }
+
+    @Test
+    public void boxIsKeptOnScreenWithoutBreakingTheRatio() {
+        Region box = RegionMath.fitDrag(1000, 1900, 1400, 2000, 2f, 1080, 1920);
+        assertTrue(box.left >= 0);
+        assertTrue(box.top >= 0);
+        assertTrue(box.right <= 1080);
+        assertTrue(box.bottom <= 1920);
+        assertEquals(2f, (float) box.width() / box.height(), 0.01f);
+    }
+
+    @Test
+    public void fitScreenCentresTheLargestCorrectBox() {
+        Region box = RegionMath.fitScreen(2000, 1000, 1080, 2400);
+        assertEquals(1080, box.width(), 1);
+        assertEquals(540, box.height(), 1);
+        assertEquals(0, box.left, 1);
+        assertTrue(box.top > 800);
+    }
+
+    @Test
+    public void ratioGuardAcceptsSmallRoundingAndRejectsStretch() {
+        Region good = new Region(0, 0, 1000, 500);
+        Region stretched = new Region(0, 0, 1000, 800);
+        assertTrue(RegionMath.matchesRatio(good, IMAGE_W, IMAGE_H, 0.05f));
+        assertFalse(RegionMath.matchesRatio(stretched, IMAGE_W, IMAGE_H, 0.05f));
+    }
+
+    @Test
+    public void portraitArtworkWorksToo() {
+        Region box = new Region(0, 0, 500, 1000);
+        int[] bottomRight = RegionMath.imageToScreen(999, 1999, 1000, 2000, box);
+        assertArrayEquals(new int[]{500, 1000}, bottomRight);
+    }
+
+    private static void assertArrayEquals(int[] expected, int[] actual) {
+        assertNotNull(actual);
+        assertEquals(expected[0], actual[0]);
+        assertEquals(expected[1], actual[1]);
+    }
+}

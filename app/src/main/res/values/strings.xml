@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TapPaint</string>
+    <string name="service_label">TapPaint</string>
+    <string name="region_picker_title">Select painting region</string>
+
+    <string name="service_description">Lets TapPaint send exact taps to the region you choose, so a painting app can be drawn into by script. TapPaint never reads screen content and never swipes.</string>
+
+    <string name="status_on">Accessibility service is on</string>
+    <string name="status_off">Accessibility service is off</string>
+
+    <string name="control_channel_name">Playback controls</string>
+    <string name="control_channel_description">Shown while a tap script is playing so you can pause, resume or stop it.</string>
+    <string name="notification_paused">Playback paused</string>
+    <string name="notification_playing">Playing tap script</string>
+</resources>
