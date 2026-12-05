@@ -250,7 +250,7 @@ public class PlaybackEngineTest {
         String text = engine.progressText();
         assertTrue(text.contains("Group 1 of 2"));
         assertTrue(text.contains("base fill"));
-        assertTrue(text.contains("1 of 4 taps"));
+        assertTrue(text.contains("1 of 4 drawn"));
     }
 
     @Test
