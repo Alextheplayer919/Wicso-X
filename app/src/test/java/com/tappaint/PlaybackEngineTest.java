@@ -109,6 +109,28 @@ public class PlaybackEngineTest {
     }
 
     @Test
+    public void continueMustWorkFromBothPausedAndGroupBoundary() {
+        // The service calls resume() and continueAfterGroup() together so one
+        // button handles both stops. Each must be a no-op in the other's state.
+        engine.start(0);
+        engine.tick(0);
+        engine.pause();
+        engine.continueAfterGroup(10);          // wrong state: must not revive
+        assertEquals(PlaybackEngine.State.PAUSED, engine.state());
+        engine.resume(10);                      // right state: revives
+        assertEquals(PlaybackEngine.State.RUNNING, engine.state());
+
+        // Tap 1 played before the pause; tap 2 and the group stop are still due.
+        assertEquals(PlaybackEngine.StepType.TAP, engine.tick(10).type);
+        PlaybackEngine.Step boundary = engine.tick(20);
+        assertEquals(PlaybackEngine.StepType.GROUP_BOUNDARY, boundary.type);
+        engine.resume(30);                      // wrong state: must not skip the stop
+        assertEquals(PlaybackEngine.State.GROUP_BOUNDARY, engine.state());
+        engine.continueAfterGroup(30);          // right state: moves on
+        assertEquals(PlaybackEngine.State.RUNNING, engine.state());
+    }
+
+    @Test
     public void finishesAfterTheLastGroup() {
         engine.start(0);
         engine.tick(0);
@@ -143,6 +165,25 @@ public class PlaybackEngineTest {
         engine.setImage(50, 50);
         assertEquals(2, engine.countActiveTaps());
         assertEquals(2, engine.countOutOfImageTaps());
+    }
+
+    @Test
+    public void tapsUnderTheFloatingPadAreSkipped() {
+        // Box 0..99 maps image 0..999 -> 0..99; pad sits over the top-left square.
+        engine.setBlockedArea(new Region(0, 0, 15, 15));
+        engine.start(0);
+        // tap 0 0 would land at 0,0 — under the pad — so nothing is dispatched.
+        assertEquals(PlaybackEngine.StepType.NOTHING, engine.tick(0).type);
+        // tap 100 100 lands at 10,10 — still under the pad.
+        assertEquals(PlaybackEngine.StepType.NOTHING, engine.tick(10).type);
+        // The counts respect the pad too.
+        assertTrue(engine.countActiveTaps() < 4);
+    }
+
+    @Test
+    public void noPadMeansNothingExtraIsSkipped() {
+        engine.setBlockedArea(null);
+        assertEquals(4, engine.countActiveTaps());
     }
 
     @Test

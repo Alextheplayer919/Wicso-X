@@ -14,7 +14,7 @@ Built for map making in ibisPaint: bucket taps for base fills, brush taps for co
 
 1. **Load your image.** TapPaint reads its width and height. The image is only used for its dimensions and a preview; it is never uploaded or modified.
 2. **Write or load a script** in the image's pixel coordinates (`tap 842 311` = 842 px across, 311 px down on the artwork).
-3. **Drag the region box** over wherever the image sits on screen. The box locks to the image's aspect ratio, so the image → screen conversion stays accurate on both axes.
+3. **Show the box on screen.** The box floats over your painting app (needs the "draw over other apps" permission). Drag a **corner handle** to resize — the box stays locked to the image's aspect ratio — or drag inside it to move it. A plain tap never changes the box, and while playback runs the box window cannot receive touches at all.
 4. **Press Start.** TapPaint converts each tap, checks it lands inside the box, and presses it. Taps outside the image or box are skipped and counted.
 5. **At the end of each group it pauses** so you can change brush, colour or tool in your painting app, then you press **Continue**.
 
@@ -23,14 +23,14 @@ Taps are single stationary presses — never swipes — so every press is exact.
 ## Features
 
 - **Image import** — width and height are read from the file; a private copy is kept for the preview.
-- **Region box** locked to the image's aspect ratio, ignored taps outside it.
+- **Floating region box** over any app, locked to the image's aspect ratio, resized only from its corner handles, and non-touchable during playback so taps fall through to the canvas.
 - **Image-pixel scripts** — `tap 842 311` means the artwork, not the screen.
 - **Tap-by-tap playback**, never swipes, so every press is exact.
 - **Grouped scripts** with a pause between groups.
-- **Adjustable delay** between taps (0–2000 ms).
-- **Pause, resume and stop**, from the app or the notification.
+- **Adjustable delay** between taps (50–2000 ms; shorter gaps would cancel the previous gesture).
+- **Pause, resume and stop**, from the app, the floating pad or the notification (Android 13+ asks for the notification permission once).
 - **Share-to-TapPaint** for a script sent from a notes app, a file manager or Dropbox.
-- **Works over any app**, using the Accessibility Service. No screen reading, no swipe gestures, no network.
+- **Works over any app** — the box and the Start/Stop pad are a floating overlay (draw-over-apps permission, `specialUse` foreground service), and the taps come from the Accessibility Service. No screen reading, no swipe gestures, no network.
 
 ## Script format
 
@@ -99,7 +99,7 @@ keytool -genkey -v -keystore tappaint.jks -keyalg RSA -keysize 2048 -validity 10
 ## Install and run on a phone
 
 1. Sideload the debug APK (`adb install TapPaint-1.0.0-debug.apk` or open it on the device).
-2. Open TapPaint, press **Open accessibility settings**, and enable **TapPaint**.
+2. Open TapPaint and enable **TapPaint** in **Open accessibility settings**, plus **draw over other apps** when it asks (needed for the floating box).
 3. Load your image, then drag the region box over the image as it appears in your painting app.
 4. Load the script, set the delay, press **Start**, and switch to the painting app.
 
@@ -108,11 +108,12 @@ keytool -genkey -v -keystore tappaint.jks -keyalg RSA -keysize 2048 -validity 10
 ```
 app/src/main/java/com/tappaint/
   MainActivity.java              one-page setup screen
-  RegionPickerActivity.java      full-screen box drag
-  RegionOverlayView.java         dimmed overlay, aspect-locked box drawing
+  OverlayService.java            floating box + Start/Stop pad over other apps
+  BoxOverlayView.java            box drawing, corner-handle resize (inert unless editing)
+  ControlPadView.java            the small draggable play/stop pad
   TapAccessibilityService.java   dispatches the taps, notification controls
   ControlReceiver.java           notification Pause / Continue / Stop
-  ScriptShareReceiver.java       Share → TapPaint script import
+  ScriptShareActivity.java       Share → TapPaint script import
   PlaybackEngine.java            playback state machine (pure logic)
   TapScriptParser.java           script parsing (pure logic)
   RegionMath.java                image pixels → screen points (pure logic)

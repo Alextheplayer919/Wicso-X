@@ -125,6 +125,107 @@ public final class RegionMath {
         return new Region(left, top, left + width, top + height);
     }
 
+    // ---- box editing (used by the floating overlay) ----------------------
+
+    public static final int CORNER_TOP_LEFT = 0;
+    public static final int CORNER_TOP_RIGHT = 1;
+    public static final int CORNER_BOTTOM_RIGHT = 2;
+    public static final int CORNER_BOTTOM_LEFT = 3;
+
+    /** No corner is within reach of the touch. */
+    public static final int NO_CORNER = -1;
+
+    /**
+     * Which corner handle is under {@code (x, y)}, or {@link #NO_CORNER}.
+     * A plain tap nowhere near a handle must never change the box.
+     */
+    public static int cornerAt(Region box, int x, int y, float radius) {
+        if (box == null) {
+            return NO_CORNER;
+        }
+        int[] cx = {box.left, box.right, box.right, box.left};
+        int[] cy = {box.top, box.top, box.bottom, box.bottom};
+        int best = NO_CORNER;
+        double bestDistance = Double.MAX_VALUE;
+        for (int i = 0; i < 4; i++) {
+            double d = Math.hypot(x - cx[i], y - cy[i]);
+            if (d <= radius && d < bestDistance) {
+                best = i;
+                bestDistance = d;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Resizes {@code box} from one corner while the opposite corner stays put,
+     * keeping the artwork ratio. The drag's dominant axis decides the size, so
+     * the box follows the finger without ever being stretched.
+     */
+    public static Region resizeFromCorner(Region box, int corner, int dragX, int dragY,
+                                          float ratio, int screenWidth, int screenHeight) {
+        if (box == null) {
+            return null;
+        }
+        if (ratio <= 0f) {
+            ratio = 1f;
+        }
+        int ax;
+        int ay;
+        boolean positiveX;
+        boolean positiveY;
+        switch (corner) {
+            case CORNER_TOP_LEFT:
+                ax = box.right;
+                ay = box.bottom;
+                positiveX = false;
+                positiveY = false;
+                break;
+            case CORNER_TOP_RIGHT:
+                ax = box.left;
+                ay = box.bottom;
+                positiveX = true;
+                positiveY = false;
+                break;
+            case CORNER_BOTTOM_RIGHT:
+                ax = box.left;
+                ay = box.top;
+                positiveX = true;
+                positiveY = true;
+                break;
+            case CORNER_BOTTOM_LEFT:
+            default:
+                ax = box.right;
+                ay = box.top;
+                positiveX = false;
+                positiveY = true;
+                break;
+        }
+
+        float dx = Math.abs(dragX - ax);
+        float dy = Math.abs(dragY - ay);
+        float w;
+        if (dx / ratio >= dy) {
+            w = dx;
+        } else {
+            w = dy * ratio;
+        }
+        float h = w / ratio;
+        return place(ax, ay, positiveX, positiveY, w, h, ratio, screenWidth, screenHeight);
+    }
+
+    /** Moves the box without resizing it, kept on screen. */
+    public static Region translate(Region box, int dx, int dy, int screenWidth, int screenHeight) {
+        if (box == null) {
+            return null;
+        }
+        int width = box.width();
+        int height = box.height();
+        int left = Numbers.clamp(box.left + dx, 0, Math.max(0, screenWidth - width));
+        int top = Numbers.clamp(box.top + dy, 0, Math.max(0, screenHeight - height));
+        return new Region(left, top, left + width, top + height);
+    }
+
     /**
      * True when {@code box} is close enough to the image ratio to be trusted.
      * A pixel or two of drift from rounding is fine; a visibly stretched box

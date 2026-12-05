@@ -24,6 +24,13 @@ public final class AppState {
     private static final String KEY_DELAY = "delay_ms";
     private static final String KEY_SCRIPT = "script_text";
 
+    /**
+     * Minimum gap between taps. A tap is a ~40 ms gesture and dispatching a
+     * new gesture cancels anything still in progress, so anything shorter
+     * would silently drop dots.
+     */
+    public static final long MIN_DELAY_MS = 50L;
+
     private static AppState instance;
 
     private final SharedPreferences prefs;
@@ -107,7 +114,7 @@ public final class AppState {
     }
 
     public void setDelayMs(long delay) {
-        prefs.edit().putLong(KEY_DELAY, Numbers.clamp(delay, 0, 2000)).apply();
+        prefs.edit().putLong(KEY_DELAY, Numbers.clamp(delay, MIN_DELAY_MS, 2000)).apply();
     }
 
     // ---- script ----------------------------------------------------------
@@ -145,7 +152,7 @@ public final class AppState {
         engine.setImage(imageWidth(), imageHeight());
         engine.setBox(region());
         engine.setScript(script());
-        engine.setTapGapMs(delayMs());
+        engine.setTapGapMs(Math.max(MIN_DELAY_MS, delayMs()));
         return engine;
     }
 }

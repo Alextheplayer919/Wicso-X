@@ -119,6 +119,7 @@ public final class TapAccessibilityService extends AccessibilityService {
 
     private void notifyStatus(String line) {
         lastStatusLine = line;
+        OverlayService.refreshPad();
         for (PlaybackListener listener : new ArrayList<>(listeners)) {
             listener.onPlayback(engine == null ? PlaybackEngine.State.IDLE : engine.state(), line);
         }
@@ -134,6 +135,8 @@ public final class TapAccessibilityService extends AccessibilityService {
             return;
         }
         PlaybackEngine engine = state.newEngine();
+        // Never dispatch a tap onto our own floating pad.
+        engine.setBlockedArea(OverlayService.padArea());
         String blocked = engine.startBlockReason();
         if (blocked != null) {
             ToastHelper.show(context, blocked);
@@ -154,6 +157,7 @@ public final class TapAccessibilityService extends AccessibilityService {
         }
     }
 
+    /** Continue after a pause or a group stop. Safe in either state. */
     public static void requestContinue(Context context) {
         if (instance != null) {
             instance.continueAfterGroupPause();
@@ -202,8 +206,12 @@ public final class TapAccessibilityService extends AccessibilityService {
         if (engine == null) {
             return;
         }
-        engine.continueAfterGroup(android.os.SystemClock.uptimeMillis());
+        long now = android.os.SystemClock.uptimeMillis();
+        // Each call only acts in its own state, so calling both is safe:
+        engine.resume(now);              // PAUSED -> RUNNING
+        engine.continueAfterGroup(now);  // GROUP_BOUNDARY -> RUNNING
         updateNotification("Playing", false);
+        notifyStatus("Playing — " + engine.progressText());
         handler.removeCallbacks(ticker);
         handler.post(ticker);
     }

@@ -65,6 +65,8 @@ public final class PlaybackEngine {
 
     private TapScript script;
     private Region box;
+    /** Dead zone over the floating pad; taps here would hit our own overlay. */
+    private Region blocked;
     private int imageWidth;
     private int imageHeight;
     private long tapGapMs = 60;
@@ -93,6 +95,14 @@ public final class PlaybackEngine {
 
     public Region box() {
         return box;
+    }
+
+    public void setBlockedArea(Region blocked) {
+        this.blocked = blocked;
+    }
+
+    public Region blockedArea() {
+        return blocked;
     }
 
     public void setImage(int width, int height) {
@@ -256,6 +266,10 @@ public final class PlaybackEngine {
         tapsDone++;
 
         int[] screen = RegionMath.imageToScreen(tap.x, tap.y, imageWidth, imageHeight, box);
+        // The floating pad is the one spot on screen that is ours; skip it.
+        if (screen != null && blocked != null && blocked.contains(screen[0], screen[1])) {
+            screen = null;
+        }
         if (screen == null) {
             skipped++;
             nextTapAt = now + tapGapMs;
@@ -284,9 +298,14 @@ public final class PlaybackEngine {
         }
         int active = 0;
         for (TapScript.Tap tap : script.allTaps()) {
-            if (RegionMath.imageToScreen(tap.x, tap.y, imageWidth, imageHeight, box) != null) {
-                active++;
+            int[] screen = RegionMath.imageToScreen(tap.x, tap.y, imageWidth, imageHeight, box);
+            if (screen == null) {
+                continue;
             }
+            if (blocked != null && blocked.contains(screen[0], screen[1])) {
+                continue;
+            }
+            active++;
         }
         return active;
     }

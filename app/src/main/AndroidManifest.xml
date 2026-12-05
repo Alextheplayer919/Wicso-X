@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Needed on Android 13+ so Pause/Stop in the playback notification work. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Draws the region box and the Start/Stop pad over the painting app. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- The overlay is a foreground service so Android keeps it alive while you
+         paint in another app. specialUse is the matching type on Android 14+. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -19,10 +30,15 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".RegionPickerActivity"
+        <service
+            android:name=".OverlayService"
             android:exported="false"
-            android:label="@string/region_picker_title" />
+            android:foregroundServiceType="specialUse"
+            android:label="@string/overlay_service_label">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows a control overlay for tap playback over a painting app" />
+        </service>
 
         <service
             android:name=".TapAccessibilityService"
@@ -41,15 +57,19 @@
             android:name=".ControlReceiver"
             android:exported="false" />
 
-        <receiver
-            android:name=".ScriptShareReceiver"
-            android:exported="true">
+        <!-- Share targets must be activities; a receiver is never offered. -->
+        <activity
+            android:name=".ScriptShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/share_target_label"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-        </receiver>
+        </activity>
     </application>
 
 </manifest>

@@ -63,6 +63,30 @@ jobs:
       - name: Run unit tests
         run: sh ci-gradle.sh testDebugUnitTest
 
+      # Cheap guard against the one mistake that would break playback: a box
+      # window that can receive touches while a script is running.
+      - name: Verify overlay window flags
+        run: |
+          fail() { echo "::error title=Overlay guard::$1"; exit 1; }
+          grep -q 'FLAG_NOT_TOUCHABLE' app/src/main/java/com/tappaint/OverlayService.java \
+            || fail "OverlayService does not use FLAG_NOT_TOUCHABLE"
+          grep -q 'if (!editing) {' app/src/main/java/com/tappaint/OverlayService.java \
+            || fail "the box is not made inert outside edit mode"
+          grep -q 'FLAG_NOT_FOCUSABLE' app/src/main/java/com/tappaint/OverlayService.java \
+            || fail "overlay windows must never take focus"
+          grep -q 'setBlockedArea' app/src/main/java/com/tappaint/TapAccessibilityService.java \
+            || fail "playback does not skip the pad area"
+          # A foreground service without these crashes on first start.
+          grep -q 'android.permission.FOREGROUND_SERVICE"' app/src/main/AndroidManifest.xml \
+            || fail "OverlayService is a foreground service but FOREGROUND_SERVICE is not declared"
+          grep -q 'FOREGROUND_SERVICE_SPECIAL_USE' app/src/main/AndroidManifest.xml \
+            || fail "the specialUse foreground-service permission is missing"
+          grep -q 'android:foregroundServiceType="specialUse"' app/src/main/AndroidManifest.xml \
+            || fail "OverlayService does not declare its foregroundServiceType"
+          grep -q 'FOREGROUND_SERVICE_TYPE_SPECIAL_USE' app/src/main/java/com/tappaint/OverlayService.java \
+            || fail "startForeground does not pass the service type on Android 14+"
+          echo "Overlay windows are non-focusable and inert during playback; FGS declared."
+
       - name: Build debug APK
         run: sh ci-gradle.sh assembleDebug
 
@@ -71,6 +95,7 @@ jobs:
 
       - name: Collect APKs
         run: |
+          set -x
           VERSION=$(grep -oE 'versionName[[:space:]]*=[[:space:]]*"[^"]+"' app/build.gradle.kts \
             | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
           VERSION=${VERSION:-0.0.0}
@@ -92,6 +117,15 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      - name: Upload Gradle logs if the build fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-logs
+          path: gradle-*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Upload unit-test report if tests fail
         if: failure()
         uses: actions/upload-artifact@v4
@@ -110,17 +144,23 @@ jobs:
           draft: false
 
       - name: Publish APK to the build-apk prerelease
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-apk"
+          # The debug APK is the one that installs; release is unsigned.
+          NOTES="Rolling build from \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA:0:7}.
+          Download **TapPaint-$APK_VERSION-debug.apk** and sideload it.
+          Requires \"draw over other apps\" plus the TapPaint accessibility service."
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES" >/dev/null
             gh release upload "$TAG" artifacts/*.apk --clobber
           else
             gh release create "$TAG" artifacts/*.apk \
               --prerelease \
               --target "$GITHUB_SHA" \
               --title "TapPaint latest APK build" \
-              --notes "Rolling build from \`main\`. Debug APK for sideloading; the release APK is unsigned."
+              --notes "$NOTES"
           fi
+          echo "Download: $(gh release view "$TAG" --json url --jq .url)"
