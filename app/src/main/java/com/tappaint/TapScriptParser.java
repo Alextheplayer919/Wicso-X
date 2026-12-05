@@ -181,11 +181,21 @@ public final class TapScriptParser {
      * @return the points, or {@code null} when anything is not a point.
      */
     static List<TapScript.Point> parsePoints(String line, int limit) {
-        String cleaned = line.trim();
+        String cleaned = line.replace(',', ' ').trim();
         if (cleaned.isEmpty()) {
             return null;
         }
-        String[] parts = cleaned.split("\\s+");
+        // Standalone separators are decoration: "1 1 - 2 2 -> 3 3".
+        // A sign attached to a number ("+60 -20") is an offset and must survive.
+        List<String> tokens = new ArrayList<>();
+        for (String token : cleaned.split("\\s+")) {
+            if (token.isEmpty() || token.equals("-") || token.equals("->")
+                    || token.equals("\u2192") || token.equals("--")) {
+                continue;
+            }
+            tokens.add(token);
+        }
+        String[] parts = tokens.toArray(new String[0]);
         if (parts.length % 2 != 0) {
             return null;
         }
