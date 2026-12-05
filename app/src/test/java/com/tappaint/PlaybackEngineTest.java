@@ -129,11 +129,11 @@ public class PlaybackEngineTest {
         engine.continueAfterGroup(10);          // wrong state: must not revive
         assertEquals(PlaybackEngine.State.PAUSED, engine.state());
         engine.resume(10);                      // right state: revives
-        engine.onGestureFinished(10);
         assertEquals(PlaybackEngine.State.RUNNING, engine.state());
 
         // Tap 1 played before the pause; tap 2 and the group stop are still due.
         assertEquals(PlaybackEngine.StepType.TAP, engine.tick(10).type);
+        engine.onGestureFinished(10);
         PlaybackEngine.Step boundary = engine.tick(20);
         assertEquals(PlaybackEngine.StepType.GROUP_BOUNDARY, boundary.type);
         engine.resume(30);                      // wrong state: must not skip the stop
@@ -191,7 +191,8 @@ public class PlaybackEngineTest {
 
         engine.onGestureFinished(100000);
         assertFalse(engine.isWaitingForGesture());
-        assertEquals(PlaybackEngine.StepType.TAP, engine.tick(100001).type);
+        assertEquals(PlaybackEngine.StepType.NOTHING, engine.tick(100005).type);
+        assertEquals(PlaybackEngine.StepType.TAP, engine.tick(100010).type);
     }
 
     @Test
