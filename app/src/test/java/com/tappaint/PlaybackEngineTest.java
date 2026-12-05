@@ -32,6 +32,16 @@ public class PlaybackEngineTest {
         engine.setGroupGapMs(500);
     }
 
+    /** Ticks, then reports the dispatched gesture as finished at the same time. */
+    private PlaybackEngine.Step tickAndFinish(long now) {
+        PlaybackEngine.Step step = engine.tick(now);
+        if (step.type == PlaybackEngine.StepType.TAP
+                || step.type == PlaybackEngine.StepType.STROKE) {
+            engine.onGestureFinished(now);
+        }
+        return step;
+    }
+
     @Test
     public void cannotStartWithoutEverythingLoaded() {
         PlaybackEngine empty = new PlaybackEngine();
@@ -47,6 +57,7 @@ public class PlaybackEngineTest {
         assertEquals(PlaybackEngine.StepType.TAP, first.type);
         assertEquals(0, first.screenX);
         assertEquals(0, first.screenY);
+        engine.onGestureFinished(0);
 
         // Too soon: nothing happens yet.
         assertEquals(PlaybackEngine.StepType.NOTHING, engine.tick(5).type);
@@ -60,8 +71,8 @@ public class PlaybackEngineTest {
     @Test
     public void stopsAtAGroupBoundaryAndWaitsForContinue() {
         engine.start(0);
-        engine.tick(0);
-        engine.tick(10);
+        tickAndFinish(0);
+        tickAndFinish(10);
         PlaybackEngine.Step boundary = engine.tick(20);
 
         assertEquals(PlaybackEngine.StepType.GROUP_BOUNDARY, boundary.type);
@@ -82,7 +93,7 @@ public class PlaybackEngineTest {
     public void skipsTapsOutsideTheImage() {
         engine.setImage(10, 10);
         engine.start(0);
-        engine.tick(0);          // tap 0 0 -> fires
+        tickAndFinish(0);        // tap 0 0 -> fires
         engine.tick(10);         // tap 100 100 -> outside, skipped
         engine.tick(20);         // boundary
         engine.continueAfterGroup(30);
@@ -118,6 +129,7 @@ public class PlaybackEngineTest {
         engine.continueAfterGroup(10);          // wrong state: must not revive
         assertEquals(PlaybackEngine.State.PAUSED, engine.state());
         engine.resume(10);                      // right state: revives
+        engine.onGestureFinished(10);
         assertEquals(PlaybackEngine.State.RUNNING, engine.state());
 
         // Tap 1 played before the pause; tap 2 and the group stop are still due.
@@ -133,12 +145,12 @@ public class PlaybackEngineTest {
     @Test
     public void finishesAfterTheLastGroup() {
         engine.start(0);
-        engine.tick(0);
-        engine.tick(10);
+        tickAndFinish(0);
+        tickAndFinish(10);
         engine.tick(20);          // boundary
         engine.continueAfterGroup(30);
-        engine.tick(30);
-        engine.tick(40);
+        tickAndFinish(30);
+        tickAndFinish(40);
         PlaybackEngine.Step finished = engine.tick(50);
 
         assertEquals(PlaybackEngine.StepType.FINISHED, finished.type);
@@ -165,6 +177,49 @@ public class PlaybackEngineTest {
         engine.setImage(50, 50);
         assertEquals(2, engine.countActiveTaps());
         assertEquals(2, engine.countOutOfImageTaps());
+    }
+
+    @Test
+    public void nothingIsIssuedUntilTheLastGestureReportsCompletion() {
+        // Two taps: after the first, the engine must refuse to advance.
+        engine.start(0);
+        assertEquals(PlaybackEngine.StepType.TAP, engine.tick(0).type);
+        assertTrue(engine.isWaitingForGesture());
+
+        // Long after the scheduled delay it still waits.
+        assertEquals(PlaybackEngine.StepType.NOTHING, engine.tick(100000).type);
+
+        engine.onGestureFinished(100000);
+        assertFalse(engine.isWaitingForGesture());
+        assertEquals(PlaybackEngine.StepType.TAP, engine.tick(100001).type);
+    }
+
+    @Test
+    public void aStrokeWaitsForItsOwnCompletionPlusTheStrokeGap() {
+        PlaybackEngine brush = new PlaybackEngine();
+        brush.setImage(1000, 1000);
+        brush.setBox(new Region(0, 0, 99, 99));
+        brush.setTapGapMs(10);
+        brush.setStrokeGapMs(250);
+        brush.setScript(TapScriptParser.parse(
+                "# group: lines\nbrush 0 0 999 0\nbrush 0 500 999 500\n"));
+        brush.start(0);
+        assertEquals(PlaybackEngine.StepType.STROKE, brush.tick(0).type);
+
+        brush.onGestureFinished(3000);      // the drag took 3 s
+        assertEquals(250, brush.millisUntilNextTick(3000));
+        assertEquals(PlaybackEngine.StepType.NOTHING, brush.tick(3200).type);
+        assertEquals(PlaybackEngine.StepType.STROKE, brush.tick(3250).type);
+    }
+
+    @Test
+    public void anAbandonedGestureDoesNotStallPlayback() {
+        engine.start(0);
+        engine.tick(0);
+        assertTrue(engine.isWaitingForGesture());
+        engine.abandonGesture(5000);
+        assertFalse(engine.isWaitingForGesture());
+        assertEquals(PlaybackEngine.StepType.TAP, engine.tick(5010).type);
     }
 
     @Test
@@ -256,8 +311,8 @@ public class PlaybackEngineTest {
     @Test
     public void groupBoundaryTextAsksForAToolChange() {
         engine.start(0);
-        engine.tick(0);
-        engine.tick(10);
+        tickAndFinish(0);
+        tickAndFinish(10);
         engine.tick(20);
         assertTrue(engine.progressText().contains("change tool"));
     }

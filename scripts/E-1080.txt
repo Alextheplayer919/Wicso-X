@@ -1,0 +1,14 @@
+# TapPaint script — capital E on a 1080 × 1080 image
+# Every coordinate is in the image's own pixels.
+# Set the box over the image in your painting app, pick your brush and width,
+# then press Start. Each brush line is one continuous drag.
+
+# group: E
+# spine
+brush 300 200 300 880
+# top arm
+brush 296 200 780 200
+# middle arm
+brush 296 540 690 540
+# bottom arm
+brush 296 880 780 880

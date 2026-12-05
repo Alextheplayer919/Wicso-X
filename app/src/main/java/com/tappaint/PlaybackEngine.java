@@ -87,6 +87,8 @@ public final class PlaybackEngine {
     private int imageWidth;
     private int imageHeight;
     private long tapGapMs = 60;
+    /** Gap enforced after a brush stroke; strokes are slow gestures. */
+    private long strokeGapMs = 250;
     private long groupGapMs = 400;
 
     private State state = State.IDLE;
@@ -96,6 +98,7 @@ public final class PlaybackEngine {
     private int tapsDone;
     private int skipped;
     private int lastGroupCount;
+    private boolean lastWasStroke;
 
     public void setScript(TapScript script) {
         this.script = script;
@@ -145,6 +148,14 @@ public final class PlaybackEngine {
 
     public long tapGapMs() {
         return tapGapMs;
+    }
+
+    public void setStrokeGapMs(long millis) {
+        this.strokeGapMs = Numbers.clamp(millis, 0, 10000);
+    }
+
+    public long strokeGapMs() {
+        return strokeGapMs;
     }
 
     public void setGroupGapMs(long millis) {
@@ -225,11 +236,26 @@ public final class PlaybackEngine {
         }
     }
 
+    /**
+     * True when the engine handed out a gesture and is waiting for the caller to
+     * report that it finished. While this is true nothing else may be dispatched.
+     */
+    public boolean isWaitingForGesture() {
+        return state == State.RUNNING && nextTapAt == Long.MAX_VALUE;
+    }
+
     /** Resume the next group; its first tap plays on the next tick. */
     public void continueAfterGroup(long now) {
         if (state == State.GROUP_BOUNDARY) {
             state = State.RUNNING;
             nextTapAt = Math.max(0, now);
+        }
+    }
+
+    /** Called when a dispatched gesture never completes (e.g. the system dropped it). */
+    public void abandonGesture(long now) {
+        if (state == State.RUNNING && nextTapAt == Long.MAX_VALUE) {
+            nextTapAt = now + tapGapMs;
         }
     }
 
@@ -288,11 +314,13 @@ public final class PlaybackEngine {
                     action.points, imageWidth, imageHeight, box, blocked);
             if (paths.isEmpty()) {
                 skipped++;
+                lastWasStroke = false;
                 nextTapAt = now + tapGapMs;
                 return new Step(StepType.NOTHING, 0, 0, groupIndex, script.groupCount(),
                         group.label, tapsDone, script.tapCount(), skipped);
             }
-            nextTapAt = now + tapGapMs;
+            lastWasStroke = true;
+            nextTapAt = Long.MAX_VALUE;   // wait for onGestureFinished
             return new Step(StepType.STROKE, paths.get(0).get(0)[0], paths.get(0).get(0)[1],
                     paths, groupIndex, script.groupCount(), group.label,
                     tapsDone, script.tapCount(), skipped);
@@ -311,9 +339,21 @@ public final class PlaybackEngine {
                     group.label, tapsDone, script.tapCount(), skipped);
         }
 
-        nextTapAt = now + tapGapMs;
+        lastWasStroke = false;
+        nextTapAt = Long.MAX_VALUE;   // wait for onGestureFinished
         return new Step(StepType.TAP, screen[0], screen[1], groupIndex, script.groupCount(),
                 group.label, tapsDone, script.tapCount(), skipped);
+    }
+
+    /**
+     * Called by the caller once the gesture it dispatched has actually finished.
+     * Real completion can be far later than the scheduled gap (a tap is ~40 ms,
+     * a long brush stroke seconds), and dispatching while one is still running
+     * cancels it — which is why playback waits for this.
+     */
+    public void onGestureFinished(long now) {
+        long gap = lastWasStroke ? strokeGapMs : tapGapMs;
+        nextTapAt = now + gap;
     }
 
     /** How long the caller should wait before calling tick again. */

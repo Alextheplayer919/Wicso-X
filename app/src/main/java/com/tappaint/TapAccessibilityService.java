@@ -28,10 +28,16 @@ public final class TapAccessibilityService extends AccessibilityService {
     private static final String CHANNEL_ID = "playback";
     private static final int NOTIFICATION_ID = 42;
     private static final long TAP_DURATION_MS = 40L;
-    /** Brush speed: how long each sampled step of a stroke takes. */
-    private static final long STROKE_MS_PER_STEP = 6L;
-    private static final long STROKE_MIN_DURATION_MS = 60L;
-    private static final long STROKE_MAX_DURATION_MS = 2000L;
+    /**
+     * Brush speed. A painting app only samples a drag while it is moving, so a
+     * stroke that finishes in a few frames draws almost nothing — each sampled
+     * step gets a generous slice of time instead.
+     */
+    private static final long STROKE_MS_PER_STEP = 40L;
+    private static final long STROKE_MIN_DURATION_MS = 600L;
+    private static final long STROKE_MAX_DURATION_MS = 6000L;
+    /** Watchdog: if a gesture never reports completion, stop waiting forever. */
+    private static final long GESTURE_TIMEOUT_MS = 12000L;
 
     private static TapAccessibilityService instance;
     private static final List<PlaybackListener> listeners = new ArrayList<>();
@@ -45,6 +51,7 @@ public final class TapAccessibilityService extends AccessibilityService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private PlaybackEngine engine;
     private boolean notificationShown;
+    private long gestureStartedAt;
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -241,6 +248,16 @@ public final class TapAccessibilityService extends AccessibilityService {
             return;
         }
         long now = android.os.SystemClock.uptimeMillis();
+        // Never start a gesture while the previous one is still running: a new
+        // dispatch cancels it, which is what chopped strokes into short lines.
+        if (engine.isWaitingForGesture()) {
+            if (now - gestureStartedAt > GESTURE_TIMEOUT_MS) {
+                Log.w(TAG, "Gesture never completed; continuing");
+                engine.abandonGesture(now);
+            } else {
+                return;
+            }
+        }
         PlaybackEngine.Step step = engine.tick(now);
 
         switch (step.type) {
@@ -300,19 +317,22 @@ public final class TapAccessibilityService extends AccessibilityService {
             builder.addStroke(new GestureDescription.StrokeDescription(path, 0, duration));
         }
         GestureDescription gesture = builder.build();
+        gestureStartedAt = android.os.SystemClock.uptimeMillis();
         boolean accepted = dispatchGesture(gesture, new GestureResultCallback() {
             @Override
             public void onCompleted(GestureDescription gestureDescription) {
-                // Next tick is already scheduled.
+                onGestureDone();
             }
 
             @Override
             public void onCancelled(GestureDescription gestureDescription) {
                 Log.w(TAG, "A brush stroke was cancelled by the system.");
+                onGestureDone();
             }
         }, null);
         if (!accepted) {
             Log.w(TAG, "System refused a brush stroke.");
+            onGestureDone();
         }
     }
 
@@ -324,20 +344,34 @@ public final class TapAccessibilityService extends AccessibilityService {
         GestureDescription gesture = new GestureDescription.Builder()
                 .addStroke(stroke)
                 .build();
+        gestureStartedAt = android.os.SystemClock.uptimeMillis();
         boolean accepted = dispatchGesture(gesture, new GestureResultCallback() {
             @Override
             public void onCompleted(GestureDescription gestureDescription) {
-                // Nothing to do; the next tick is already scheduled.
+                onGestureDone();
             }
 
             @Override
             public void onCancelled(GestureDescription gestureDescription) {
                 Log.w(TAG, "A tap was cancelled by the system.");
+                onGestureDone();
             }
         }, null);
         if (!accepted) {
             Log.w(TAG, "System refused a tap at " + x + "," + y);
+            onGestureDone();
         }
+    }
+
+    /** The single place that releases the engine after a gesture. */
+    private void onGestureDone() {
+        if (engine == null) {
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        engine.onGestureFinished(now);
+        handler.removeCallbacks(ticker);
+        handler.postDelayed(ticker, Math.max(1, engine.millisUntilNextTick(now)));
     }
 
     // ---- notification ----------------------------------------------------
