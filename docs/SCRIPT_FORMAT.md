@@ -10,6 +10,7 @@ region box at playback time.
 | --- | --- |
 | `# group: <label>` | Starts a new group. Optional `, color #rrggbb` is kept for reference. |
 | `tap <x> <y>` | One press at image pixel `(x, y)`. |
+| `brush x1 y1 x2 y2 ...` | A continuous drag through the points. Two points = straight line, three or more = polyline. `-` and `->` between points are ignored. |
 | `<x> <y>` / `<x>, <y>` / `<x>,<y>` | Same as `tap`, for pasted spreadsheet rows. |
 | `# pause` | Ends the current group; a tool-change stop is inserted here. |
 | `# ...` / `// ...` | Comment, ignored. |
@@ -37,9 +38,8 @@ tap 308 707
 # pause
 
 # group: border, color #2a2a2a
-tap 20 20
-tap 40 20
-tap 60 20
+brush 20 20 60 20 100 20
+brush 100 20 100 60
 ```
 
 ## Rules and edge cases
@@ -55,8 +55,15 @@ tap 60 20
 - **Rounding.** Point `(0,0)` maps to the box's top-left corner and
   `(width-1, height-1)` to its bottom-right corner, so a full-canvas script
   covers the box edge to edge.
-- **No swipes.** Each line is one stationary press of about 40 ms. There is no
-  drag, long-press or multi-touch directive.
+- **Taps vs strokes.** A `tap` is a stationary 40 ms press. A `brush` is one
+  gesture: the path is sampled about every 6 screen pixels and dispatched as a
+  single drag, so the brush never lifts mid-line. Duration scales with length
+  (about 6 ms per sample, clamped to 60–2000 ms).
+- **Strokes that leave the artwork or cross the floating pad are split.** Each
+  uninterrupted run is dispatched as its own drag; a run shorter than one
+  sample is dropped entirely rather than drawn as a stray dot.
+- **No multi-touch.** Two-finger gestures, pinch and long-press are not
+  expressible.
 - **Group pauses are manual by default.** Playback stops at each boundary until
   you press **Continue** (in the app or the notification). The delay slider
   controls the gap *between taps inside a group*, not the group pause.

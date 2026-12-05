@@ -94,7 +94,8 @@ aspect ratio.
 ## Deliberate omissions
 
 - No screen reading, no accessibility event inspection, no OCR.
-- No swipes, long presses, multi-touch or timed hold gestures.
+- No long presses, multi-touch or pinch. Brush strokes are the one dragging
+  gesture: one `GestureDescription` per uninterrupted run of the path.
 - No network permission.
 - No image generation — TapPaint presses existing buttons in an app you already
   draw in; it does not paint by itself.

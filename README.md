@@ -25,7 +25,7 @@ Taps are single stationary presses — never swipes — so every press is exact.
 - **Image import** — width and height are read from the file; a private copy is kept for the preview.
 - **Floating region box** over any app, locked to the image's aspect ratio, resized only from its corner handles, and non-touchable during playback so taps fall through to the canvas.
 - **Image-pixel scripts** — `tap 842 311` means the artwork, not the screen.
-- **Tap-by-tap playback**, never swipes, so every press is exact.
+- **Taps and brush strokes** — `tap` presses a single point, `brush` drags a continuous line or polyline in one gesture.
 - **Grouped scripts** with a pause between groups.
 - **Adjustable delay** between taps (50–2000 ms; shorter gaps would cancel the previous gesture).
 - **Pause, resume and stop**, from the app, the floating pad or the notification (Android 13+ asks for the notification permission once).

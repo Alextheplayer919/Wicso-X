@@ -40,8 +40,7 @@ public final class ScriptShareActivity extends Activity {
             return;
         }
         AppState.get(this).setScriptText(text.toString());
-        ToastHelper.show(this, "Script loaded — "
-                + Numbers.plural(script.tapCount(), "tap", "taps") + " in "
+        ToastHelper.show(this, "Script loaded — " + script.describe() + " in "
                 + Numbers.plural(script.groupCount(), "group", "groups") + ".");
     }
 }

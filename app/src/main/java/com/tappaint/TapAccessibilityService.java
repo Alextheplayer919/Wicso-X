@@ -28,6 +28,10 @@ public final class TapAccessibilityService extends AccessibilityService {
     private static final String CHANNEL_ID = "playback";
     private static final int NOTIFICATION_ID = 42;
     private static final long TAP_DURATION_MS = 40L;
+    /** Brush speed: how long each sampled step of a stroke takes. */
+    private static final long STROKE_MS_PER_STEP = 6L;
+    private static final long STROKE_MIN_DURATION_MS = 60L;
+    private static final long STROKE_MAX_DURATION_MS = 2000L;
 
     private static TapAccessibilityService instance;
     private static final List<PlaybackListener> listeners = new ArrayList<>();
@@ -245,6 +249,11 @@ public final class TapAccessibilityService extends AccessibilityService {
                 notifyStatus(engine.progressText());
                 break;
 
+            case STROKE:
+                performStroke(step);
+                notifyStatus(engine.progressText());
+                break;
+
             case GROUP_BOUNDARY:
                 notifyStatus("Group " + (step.groupIndex) + " of " + step.groupCount
                         + " done · change tool, then press Continue");
@@ -264,6 +273,46 @@ public final class TapAccessibilityService extends AccessibilityService {
             handler.postDelayed(ticker, engine.millisUntilNextTick(now));
         } else if (engine.state() == PlaybackEngine.State.FINISHED) {
             finishPlayback();
+        }
+    }
+
+    /**
+     * Drags one continuous line (or several, when a stroke is split around the
+     * floating pad). The whole path is one gesture so the brush never lifts.
+     */
+    private void performStroke(PlaybackEngine.Step step) {
+        if (step.paths == null || step.paths.isEmpty()) {
+            return;
+        }
+        GestureDescription.Builder builder = new GestureDescription.Builder();
+        for (java.util.List<int[]> segment : step.paths) {
+            if (segment.size() < 2) {
+                continue;
+            }
+            Path path = new Path();
+            path.moveTo(segment.get(0)[0], segment.get(0)[1]);
+            for (int i = 1; i < segment.size(); i++) {
+                path.lineTo(segment.get(i)[0], segment.get(i)[1]);
+            }
+            long duration = Math.max(STROKE_MIN_DURATION_MS,
+                    Math.min(STROKE_MAX_DURATION_MS,
+                            (long) (segment.size() * STROKE_MS_PER_STEP)));
+            builder.addStroke(new GestureDescription.StrokeDescription(path, 0, duration));
+        }
+        GestureDescription gesture = builder.build();
+        boolean accepted = dispatchGesture(gesture, new GestureResultCallback() {
+            @Override
+            public void onCompleted(GestureDescription gestureDescription) {
+                // Next tick is already scheduled.
+            }
+
+            @Override
+            public void onCancelled(GestureDescription gestureDescription) {
+                Log.w(TAG, "A brush stroke was cancelled by the system.");
+            }
+        }, null);
+        if (!accepted) {
+            Log.w(TAG, "System refused a brush stroke.");
         }
     }
 

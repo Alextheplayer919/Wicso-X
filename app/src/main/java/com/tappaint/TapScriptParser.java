@@ -5,21 +5,30 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Parses the plain-text tap script format.
+ * Parses the plain-text paint script format.
  *
  * <pre>
  * # group: base fill, color #c9a84c
  * tap 412 880
  * tap 530 910
  * # pause
- * # group: coast dots
- * tap 300 700
+ * # group: coast line
+ * brush 300 700 480 690 600 710
+ * brush 300 700 - 480 690 - 600 710
  * </pre>
  *
- * Unknown lines are collected as warnings instead of failing the whole file,
- * so a stray typo never blocks a long script.
+ * <ul>
+ *   <li>{@code tap x y} — one stationary press.</li>
+ *   <li>{@code brush x1 y1 x2 y2 ...} — a continuous drag through the points;
+ *       two points give a straight line, more give a polyline.</li>
+ * </ul>
+ * Unknown lines are collected as warnings instead of failing the whole file, so
+ * a stray typo never blocks a long script.
  */
 public final class TapScriptParser {
+
+    /** Upper bound on points in one stroke; keeps a pasted blob sane. */
+    public static final int MAX_STROKE_POINTS = 2000;
 
     private TapScriptParser() {
     }
@@ -31,11 +40,11 @@ public final class TapScriptParser {
             return new TapScript(groups, warnings);
         }
 
-        String currentLabel = null;
-        String currentColor = null;
-        int currentLine = 1;
-        List<TapScript.Tap> currentTaps = new ArrayList<>();
-        boolean groupOpen = false;
+        String label = null;
+        String color = null;
+        int groupLine = 1;
+        List<TapScript.Action> actions = new ArrayList<>();
+        boolean open = false;
 
         String[] lines = text.split("\r\n|\r|\n", -1);
         for (int i = 0; i < lines.length; i++) {
@@ -50,52 +59,85 @@ public final class TapScriptParser {
                 String body = raw.replaceFirst("^#+\\s*", "").replaceFirst("^//\\s*", "");
                 String bodyLower = body.toLowerCase(Locale.US);
                 if (bodyLower.startsWith("group:")) {
-                    if (groupOpen) {
-                        groups.add(new TapScript.Group(currentLabel, currentColor, currentTaps, currentLine));
+                    if (open) {
+                        groups.add(new TapScript.Group(label, color, actions, groupLine));
                     }
                     String header = body.substring("group:".length()).trim();
-                    currentColor = extractColor(header);
-                    currentLabel = stripColor(header);
-                    if (currentLabel.isEmpty()) {
-                        currentLabel = "Group " + (groups.size() + 1);
+                    color = extractColor(header);
+                    label = stripColor(header);
+                    if (label.isEmpty()) {
+                        label = "Group " + (groups.size() + 1);
                     }
-                    currentTaps = new ArrayList<>();
-                    currentLine = lineNo;
-                    groupOpen = true;
+                    actions = new ArrayList<>();
+                    groupLine = lineNo;
+                    open = true;
                 } else if (bodyLower.startsWith("pause") || bodyLower.startsWith("wait")) {
-                    if (groupOpen) {
-                        groups.add(new TapScript.Group(currentLabel, currentColor, currentTaps, currentLine));
-                        groupOpen = false;
-                        currentLabel = null;
-                        currentColor = null;
-                        currentTaps = new ArrayList<>();
+                    if (open) {
+                        groups.add(new TapScript.Group(label, color, actions, groupLine));
+                        open = false;
+                        label = null;
+                        color = null;
+                        actions = new ArrayList<>();
                     }
                 }
                 // Any other comment is a note for humans and is ignored.
                 continue;
             }
 
-            String normalised = lower.startsWith("tap ") || lower.equals("tap")
-                    ? raw.substring(3).trim()
-                    : raw;
+            // Strip a leading keyword; a bare coordinate line is a tap.
+            String keyword = "";
+            String rest = raw;
+            String[] head = raw.split("\\s+", 2);
+            if (head.length > 0) {
+                String first = head[0].toLowerCase(Locale.US);
+                if (first.equals("tap") || first.equals("brush") || first.equals("line")
+                        || first.equals("stroke")) {
+                    keyword = first;
+                    rest = head.length > 1 ? head[1].trim() : "";
+                }
+            }
 
-            int[] point = parsePoint(normalised);
+            boolean wantsStroke = keyword.equals("brush") || keyword.equals("line")
+                    || keyword.equals("stroke");
+
+            if (wantsStroke) {
+                List<TapScript.Point> points = parsePoints(rest, MAX_STROKE_POINTS);
+                if (points == null) {
+                    warnings.add("Line " + lineNo + ": could not read \"" + raw + "\"");
+                    continue;
+                }
+                if (points.size() < 2) {
+                    warnings.add("Line " + lineNo + ": a brush needs at least two points");
+                    continue;
+                }
+                if (!open) {
+                    label = "Group " + (groups.size() + 1);
+                    color = null;
+                    actions = new ArrayList<>();
+                    groupLine = lineNo;
+                    open = true;
+                }
+                actions.add(TapScript.Action.stroke(points, lineNo));
+                continue;
+            }
+
+            int[] point = parsePoint(rest);
             if (point == null) {
                 warnings.add("Line " + lineNo + ": could not read \"" + raw + "\"");
                 continue;
             }
-            if (!groupOpen) {
-                currentLabel = "Group " + (groups.size() + 1);
-                currentColor = null;
-                currentTaps = new ArrayList<>();
-                currentLine = lineNo;
-                groupOpen = true;
+            if (!open) {
+                label = "Group " + (groups.size() + 1);
+                color = null;
+                actions = new ArrayList<>();
+                groupLine = lineNo;
+                open = true;
             }
-            currentTaps.add(new TapScript.Tap(point[0], point[1]));
+            actions.add(TapScript.Action.tap(point[0], point[1], lineNo));
         }
 
-        if (groupOpen) {
-            groups.add(new TapScript.Group(currentLabel, currentColor, currentTaps, currentLine));
+        if (open) {
+            groups.add(new TapScript.Group(label, color, actions, groupLine));
         }
         return new TapScript(groups, warnings);
     }
@@ -117,6 +159,41 @@ public final class TapScriptParser {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /**
+     * Reads a whitespace- or comma-separated list of points, ignoring {@code -}
+     * and {@code ->} separators so pasted polylines stay readable.
+     *
+     * @return the points, or {@code null} when anything is not a point.
+     */
+    static List<TapScript.Point> parsePoints(String line, int limit) {
+        String cleaned = line.replace(',', ' ').replace("->", " ").replace("-", " ").trim();
+        if (cleaned.isEmpty()) {
+            return null;
+        }
+        String[] parts = cleaned.split("\\s+");
+        if (parts.length % 2 != 0) {
+            return null;
+        }
+        int count = parts.length / 2;
+        if (count > limit) {
+            return null;
+        }
+        List<TapScript.Point> points = new ArrayList<>(count);
+        for (int i = 0; i < parts.length; i += 2) {
+            try {
+                int x = Integer.parseInt(parts[i]);
+                int y = Integer.parseInt(parts[i + 1]);
+                if (x < 0 || y < 0) {
+                    return null;
+                }
+                points.add(new TapScript.Point(x, y));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return points;
     }
 
     static String extractColor(String header) {

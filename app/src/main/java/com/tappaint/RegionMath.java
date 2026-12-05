@@ -125,6 +125,67 @@ public final class RegionMath {
         return new Region(left, top, left + width, top + height);
     }
 
+    // ---- brush strokes ---------------------------------------------------
+
+    /** Spacing between sampled points along a stroke, in screen pixels. */
+    public static final float STROKE_STEP_PX = 6f;
+
+    /**
+     * Converts an image-space polyline into the screen-space path to drag,
+     * sampling every {@link #STROKE_STEP_PX} or so.
+     *
+     * <p>Points outside the image or under the floating pad are dropped. If the
+     * gap they leave is longer than one step the stroke is split there, so a
+     * brush never drags through a point it was not asked to touch.
+     *
+     * @return one list of screen points per continuous segment.
+     */
+    public static java.util.List<java.util.List<int[]>> strokeToScreenPath(
+            java.util.List<TapScript.Point> points,
+            int imageWidth, int imageHeight, Region box, Region blocked) {
+        java.util.List<java.util.List<int[]>> segments = new java.util.ArrayList<>();
+        if (points == null || points.size() < 2) {
+            return segments;
+        }
+        java.util.List<int[]> current = new java.util.ArrayList<>();
+        for (int i = 1; i < points.size(); i++) {
+            TapScript.Point from = points.get(i - 1);
+            TapScript.Point to = points.get(i);
+            int steps = Math.max(1,
+                    (int) Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / STROKE_STEP_PX));
+            for (int step = (i == 1 ? 0 : 1); step <= steps; step++) {
+                double t = (double) step / (double) steps;
+                int ix = (int) Math.round(from.x + (to.x - from.x) * t);
+                int iy = (int) Math.round(from.y + (to.y - from.y) * t);
+                int[] screen = imageToScreen(ix, iy, imageWidth, imageHeight, box);
+                if (screen == null || (blocked != null && blocked.contains(screen[0], screen[1]))) {
+                    if (!current.isEmpty()) {
+                        if (current.size() >= 2) {
+                            segments.add(current);
+                        }
+                        current = new java.util.ArrayList<>();
+                    }
+                    continue;
+                }
+                int[] last = current.isEmpty() ? null : current.get(current.size() - 1);
+                if (last != null && last[0] == screen[0] && last[1] == screen[1]) {
+                    continue;   // the same screen pixel; nothing new to draw
+                }
+                current.add(screen);
+            }
+        }
+        if (current.size() >= 2) {
+            segments.add(current);
+        }
+        return segments;
+    }
+
+    /** True when an image point is inside the artwork. */
+    public static boolean insideImage(int x, int y, int imageWidth, int imageHeight) {
+        return imageWidth > 0 && imageHeight > 0
+                && x >= 0 && y >= 0 && x < imageWidth && y < imageHeight;
+    }
+
     // ---- box editing (used by the floating overlay) ----------------------
 
     public static final int CORNER_TOP_LEFT = 0;

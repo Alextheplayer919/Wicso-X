@@ -168,6 +168,63 @@ public class PlaybackEngineTest {
     }
 
     @Test
+    public void aBrushProducesOneStrokeStepWithAPath() {
+        PlaybackEngine brush = new PlaybackEngine();
+        brush.setImage(1000, 1000);
+        brush.setBox(new Region(0, 0, 99, 99));
+        brush.setScript(TapScriptParser.parse("# group: line\nbrush 100 100 300 100\n"));
+        brush.setTapGapMs(10);
+        brush.start(0);
+
+        PlaybackEngine.Step step = brush.tick(0);
+        assertEquals(PlaybackEngine.StepType.STROKE, step.type);
+        assertTrue(step.isStroke());
+        assertEquals(1, step.paths.size());
+        // Sampled every ~6 px, and the path runs left to right.
+        assertTrue(step.paths.get(0).size() > 2);
+        int[] first = step.paths.get(0).get(0);
+        int[] last = step.paths.get(0).get(step.paths.get(0).size() - 1);
+        assertEquals(10, first[0]);
+        assertEquals(30, last[0]);
+        assertEquals(10, last[1]);
+    }
+
+    @Test
+    public void aStrokeWhollyOutsideTheImageIsSkipped() {
+        PlaybackEngine brush = new PlaybackEngine();
+        brush.setImage(50, 50);
+        brush.setBox(new Region(0, 0, 99, 99));
+        brush.setScript(TapScriptParser.parse("# group: line\nbrush 100 100 200 200\n"));
+        brush.start(0);
+        assertEquals(PlaybackEngine.StepType.NOTHING, brush.tick(0).type);
+        assertEquals(1, brush.skippedCount());
+    }
+
+    @Test
+    public void aStrokeCountsAsOneActiveAction() {
+        PlaybackEngine brush = new PlaybackEngine();
+        brush.setImage(1000, 1000);
+        brush.setBox(new Region(0, 0, 99, 99));
+        brush.setScript(TapScriptParser.parse(
+                "# group: mixed\ntap 0 0\nbrush 100 100 300 100\n"));
+        assertEquals(2, brush.countActiveTaps());
+    }
+
+    @Test
+    public void aStrokeIsSplitAroundTheFloatingPad() {
+        PlaybackEngine brush = new PlaybackEngine();
+        brush.setImage(1000, 1000);
+        brush.setBox(new Region(0, 0, 99, 99));
+        brush.setScript(TapScriptParser.parse("# group: line\nbrush 0 0 999 0\n"));
+        // The line maps to screen y=0; a pad over its middle splits it in two.
+        brush.setBlockedArea(new Region(40, 0, 60, 10));
+        brush.start(0);
+        PlaybackEngine.Step step = brush.tick(0);
+        assertEquals(PlaybackEngine.StepType.STROKE, step.type);
+        assertEquals(2, step.paths.size());
+    }
+
+    @Test
     public void tapsUnderTheFloatingPadAreSkipped() {
         // Box 0..99 maps image 0..999 -> 0..99; pad sits over the top-left square.
         engine.setBlockedArea(new Region(0, 0, 15, 15));

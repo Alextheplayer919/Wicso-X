@@ -243,7 +243,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="# group: base fill, color #c9a84c\ntap 412 880\ntap 530 910\n# pause\ntap 300 700"
+                android:text="# group: base fill, color #c9a84c\ntap 412 880\ntap 530 910\n# pause\n# group: coast line\nbrush 300 700 480 690 600 710"
                 android:textColor="@color/text_secondary"
                 android:fontFamily="monospace"
                 android:textSize="12sp" />
@@ -352,7 +352,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:layout_marginBottom="24dp"
-            android:text="Taps outside the region box are ignored. Each group ends with a pause so you can change brush, colour or tool in your painting app, then press Continue. TapPaint only ever taps — it never swipes."
+            android:text="Taps and brush strokes outside the region box are ignored. Each group ends with a pause so you can change brush, colour or tool in your painting app, then press Continue. TapPaint never reads the screen — it only presses and drags where the script says."
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
     </LinearLayout>

@@ -29,7 +29,7 @@ public class TapScriptParserTest {
         assertEquals(4, script.tapCount());
         assertEquals("base fill", script.groups.get(0).label);
         assertEquals("#c9a84c", script.groups.get(0).color);
-        assertEquals(2, script.groups.get(0).taps.size());
+        assertEquals(2, script.groups.get(0).actions.size());
         assertEquals("coast dots", script.groups.get(1).label);
         assertNull(script.groups.get(1).color);
         assertTrue(script.warnings.isEmpty());
@@ -40,8 +40,8 @@ public class TapScriptParserTest {
         TapScript script = TapScriptParser.parse(
                 "# group: one\ntap 1 1\n# pause\ntap 2 2\n# pause\n");
         assertEquals(2, script.groupCount());
-        assertEquals(1, script.groups.get(0).taps.size());
-        assertEquals(1, script.groups.get(1).taps.size());
+        assertEquals(1, script.groups.get(0).actions.size());
+        assertEquals(1, script.groups.get(1).actions.size());
     }
 
     @Test
@@ -56,7 +56,7 @@ public class TapScriptParserTest {
     public void acceptsCommaSeparatedPointsAndBareCoordinates() {
         TapScript script = TapScriptParser.parse("# group: a\n412, 880\n412,881\n");
         assertEquals(2, script.tapCount());
-        assertEquals(new TapScript.Tap(412, 880), script.groups.get(0).taps.get(0));
+        assertEquals(TapScript.Action.tap(412, 880, 2), script.groups.get(0).actions.get(0));
     }
 
     @Test
@@ -91,6 +91,65 @@ public class TapScriptParserTest {
     @Test
     public void groupWithoutAColorKeepsItsCommasOut() {
         assertEquals("borders", TapScriptParser.stripColor("borders,"));
+    }
+
+    @Test
+    public void aBrushBecomesOneStrokeAction() {
+        TapScript script = TapScriptParser.parse("# group: coast\nbrush 300 700 480 690\n");
+        assertEquals(1, script.groupCount());
+        assertEquals(0, script.tapCount());
+        assertEquals(1, script.strokeCount());
+        TapScript.Action stroke = script.groups.get(0).actions.get(0);
+        assertTrue(stroke.isStroke());
+        assertEquals(2, stroke.points.size());
+        assertEquals(new TapScript.Point(480, 690), stroke.end());
+    }
+
+    @Test
+    public void aBrushCanBeAPolyline() {
+        TapScript script = TapScriptParser.parse("brush 10 10 20 20 30 25 40 10\n");
+        TapScript.Action stroke = script.groups.get(0).actions.get(0);
+        assertEquals(4, stroke.points.size());
+        assertTrue(stroke.lengthInImage() > 30);
+    }
+
+    @Test
+    public void brushAcceptsDashAndCommaSeparators() {
+        assertEquals(3, TapScriptParser.parse("brush 1 1 - 2 2 -> 3 3\n")
+                .groups.get(0).actions.get(0).points.size());
+        assertEquals(2, TapScriptParser.parse("brush 1,1 2,2\n")
+                .groups.get(0).actions.get(0).points.size());
+    }
+
+    @Test
+    public void aBrushNeedsTwoPoints() {
+        TapScript script = TapScriptParser.parse("brush 5 5\n");
+        assertTrue(script.isEmpty());
+        assertEquals(1, script.warnings.size());
+        assertTrue(script.warnings.get(0).contains("at least two points"));
+    }
+
+    @Test
+    public void brushAndTapMixInsideOneGroup() {
+        TapScript script = TapScriptParser.parse(
+                "# group: mixed\ntap 1 1\nbrush 2 2 3 3\n4 4\n");
+        assertEquals(1, script.groupCount());
+        assertEquals(2, script.tapCount());
+        assertEquals(1, script.strokeCount());
+        assertEquals(3, script.actionCount());
+        assertTrue(script.describe().contains("2 taps"));
+        assertTrue(script.describe().contains("1 stroke"));
+    }
+
+    @Test
+    public void anOverlongStrokeIsRejected() {
+        StringBuilder sb = new StringBuilder("brush");
+        for (int i = 0; i <= TapScriptParser.MAX_STROKE_POINTS; i++) {
+            sb.append(' ').append(i).append(' ').append(i);
+        }
+        TapScript script = TapScriptParser.parse(sb.toString());
+        assertTrue(script.isEmpty());
+        assertEquals(1, script.warnings.size());
     }
 
     @Test
