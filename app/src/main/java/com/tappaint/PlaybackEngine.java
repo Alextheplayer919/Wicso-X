@@ -38,6 +38,8 @@ public final class PlaybackEngine {
         public final int screenY;
         /** For {@link StepType#STROKE}: one or more screen-space polylines. */
         public final java.util.List<java.util.List<int[]>> paths;
+        /** For {@link StepType#STROKE}: ms per sampled step, from the group header. */
+        public final int strokeSpeedMsPerStep;
         public final int groupIndex;
         public final int groupCount;
         public final String groupLabel;
@@ -55,7 +57,16 @@ public final class PlaybackEngine {
                      java.util.List<java.util.List<int[]>> paths,
                      int groupIndex, int groupCount,
                      String groupLabel, int tapsDone, int tapCount, int skipped) {
+            this(type, screenX, screenY, paths, TapScript.DEFAULT_SPEED_MS_PER_STEP,
+                    groupIndex, groupCount, groupLabel, tapsDone, tapCount, skipped);
+        }
+
+        private Step(StepType type, int screenX, int screenY,
+                     java.util.List<java.util.List<int[]>> paths, int strokeSpeedMsPerStep,
+                     int groupIndex, int groupCount,
+                     String groupLabel, int tapsDone, int tapCount, int skipped) {
             this.type = type;
+            this.strokeSpeedMsPerStep = strokeSpeedMsPerStep;
             this.screenX = screenX;
             this.screenY = screenY;
             this.paths = paths;
@@ -311,7 +322,7 @@ public final class PlaybackEngine {
 
         if (action.isStroke()) {
             java.util.List<java.util.List<int[]>> paths = RegionMath.strokeToScreenPath(
-                    action.points, imageWidth, imageHeight, box, blocked);
+                    action, imageWidth, imageHeight, box, blocked);
             if (paths.isEmpty()) {
                 skipped++;
                 lastWasStroke = false;
@@ -322,7 +333,7 @@ public final class PlaybackEngine {
             lastWasStroke = true;
             nextTapAt = Long.MAX_VALUE;   // wait for onGestureFinished
             return new Step(StepType.STROKE, paths.get(0).get(0)[0], paths.get(0).get(0)[1],
-                    paths, groupIndex, script.groupCount(), group.label,
+                    paths, group.speedMsPerStep, groupIndex, script.groupCount(), group.label,
                     tapsDone, script.tapCount(), skipped);
         }
 
@@ -373,7 +384,7 @@ public final class PlaybackEngine {
         int active = 0;
         for (TapScript.Action action : script.allActions()) {
             if (action.isStroke()) {
-                if (!RegionMath.strokeToScreenPath(action.points, imageWidth, imageHeight, box, blocked)
+                if (!RegionMath.strokeToScreenPath(action, imageWidth, imageHeight, box, blocked)
                         .isEmpty()) {
                     active++;
                 }

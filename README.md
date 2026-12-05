@@ -25,8 +25,9 @@ Taps are single stationary presses — never swipes — so every press is exact.
 - **Image import** — width and height are read from the file; a private copy is kept for the preview.
 - **Floating region box** over any app, locked to the image's aspect ratio, resized only from its corner handles, and non-touchable during playback so taps fall through to the canvas.
 - **Image-pixel scripts** — `tap 842 311` means the artwork, not the screen.
-- **Taps and brush strokes** — `tap` presses a single point, `brush` drags a continuous line or polyline in one gesture.
-- **Grouped scripts** with a pause between groups.
+- **Taps, lines and curves** — `tap` presses a point, `brush` drags a straight or zig-zag line, `curve` smooths through the points, `blob`/`shape` close the loop for coastlines and islands. Any direction: diagonals, spirals, complex outlines.
+- **Grouped scripts** with a pause between groups, and per-group brush `speed`.
+- **Relative points** (`+60 -20`) for repeating patterns such as island chains.
 - **Adjustable delay** between taps (50–2000 ms; shorter gaps would cancel the previous gesture).
 - **Pause, resume and stop**, from the app, the floating pad or the notification (Android 13+ asks for the notification permission once).
 - **Share-to-TapPaint** for a script sent from a notes app, a file manager or Dropbox.
@@ -133,5 +134,6 @@ docs/                            script format, design notes, testing
 ## Documentation
 
 - [Script format details](docs/SCRIPT_FORMAT.md)
+- [Example scripts](scripts/) — a capital E, a generated island map, and the generator itself
 - [Design and playback model](docs/DESIGN.md)
 - [Testing and the CI build](docs/TESTING.md)

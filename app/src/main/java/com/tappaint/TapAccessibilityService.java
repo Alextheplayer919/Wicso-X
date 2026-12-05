@@ -29,12 +29,11 @@ public final class TapAccessibilityService extends AccessibilityService {
     private static final int NOTIFICATION_ID = 42;
     private static final long TAP_DURATION_MS = 40L;
     /**
-     * Brush speed. A painting app only samples a drag while it is moving, so a
-     * stroke that finishes in a few frames draws almost nothing — each sampled
-     * step gets a generous slice of time instead.
+     * A painting app only samples a drag while it is moving, so a stroke that
+     * finishes in a few frames draws almost nothing. The per-step time comes from
+     * the group header ("speed 25"); these are the bounds.
      */
-    private static final long STROKE_MS_PER_STEP = 40L;
-    private static final long STROKE_MIN_DURATION_MS = 600L;
+    private static final long STROKE_MIN_DURATION_MS = 500L;
     private static final long STROKE_MAX_DURATION_MS = 6000L;
     /** Watchdog: if a gesture never reports completion, stop waiting forever. */
     private static final long GESTURE_TIMEOUT_MS = 12000L;
@@ -311,9 +310,10 @@ public final class TapAccessibilityService extends AccessibilityService {
             for (int i = 1; i < segment.size(); i++) {
                 path.lineTo(segment.get(i)[0], segment.get(i)[1]);
             }
+            int perStep = Math.max(TapScript.MIN_SPEED_MS_PER_STEP,
+                    Math.min(TapScript.MAX_SPEED_MS_PER_STEP, step.strokeSpeedMsPerStep));
             long duration = Math.max(STROKE_MIN_DURATION_MS,
-                    Math.min(STROKE_MAX_DURATION_MS,
-                            (long) (segment.size() * STROKE_MS_PER_STEP)));
+                    Math.min(STROKE_MAX_DURATION_MS, (long) segment.size() * perStep));
             builder.addStroke(new GestureDescription.StrokeDescription(path, 0, duration));
         }
         GestureDescription gesture = builder.build();

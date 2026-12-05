@@ -243,7 +243,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="# group: base fill, color #c9a84c\ntap 412 880\ntap 530 910\n# pause\n# group: coast line\nbrush 300 700 480 690 600 710"
+                android:text="# group: coastline, speed 18\nblob 300 700 420 660 520 700 500 800 380 840\n# pause\n# group: rivers, speed 10\ncurve 380 760 420 700 470 660\nbrush 520 640 +40 -20 +40 -10\ntap 412 880"
                 android:textColor="@color/text_secondary"
                 android:fontFamily="monospace"
                 android:textSize="12sp" />

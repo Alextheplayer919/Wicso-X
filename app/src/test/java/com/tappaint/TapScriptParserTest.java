@@ -153,6 +153,68 @@ public class TapScriptParserTest {
     }
 
     @Test
+    public void everyDirectionWorksIncludingDiagonals() {
+        // Up, down, left, right and all four diagonals in one stroke.
+        TapScript script = TapScriptParser.parse(
+                "brush 100 100 200 200 100 300 0 200 100 100 +50 +50\n");
+        TapScript.Action stroke = script.groups.get(0).actions.get(0);
+        assertEquals(6, stroke.points.size());
+        assertEquals(new TapScript.Point(100, 100), stroke.start());
+        assertEquals(new TapScript.Point(150, 150), stroke.end());   // relative from 100,100
+    }
+
+    @Test
+    public void curveShapeAndBlobCarryTheirFlags() {
+        TapScript script = TapScriptParser.parse(
+                "curve 0 0 10 10 20 0\nshape 30 30 40 40 50 30\nblob 60 60 70 70 80 60\n");
+        java.util.List<TapScript.Action> a = script.groups.get(0).actions;
+        assertTrue(a.get(0).curved);
+        assertFalse(a.get(0).closed);
+        assertFalse(a.get(1).curved);
+        assertTrue(a.get(1).closed);
+        assertTrue(a.get(2).curved);
+        assertTrue(a.get(2).closed);
+    }
+
+    @Test
+    public void relativeOffsetsChainFromThePreviousPoint() {
+        TapScript script = TapScriptParser.parse("blob 500 500 +60 0 +60 +60 -60 +60 -60 -60\n");
+        java.util.List<TapScript.Point> pts = script.groups.get(0).actions.get(0).points;
+        assertEquals(new TapScript.Point(500, 500), pts.get(0));
+        assertEquals(new TapScript.Point(560, 500), pts.get(1));
+        assertEquals(new TapScript.Point(620, 560), pts.get(2));
+        assertEquals(new TapScript.Point(560, 620), pts.get(3));
+        assertEquals(new TapScript.Point(500, 560), pts.get(4));
+        assertTrue(script.groups.get(0).actions.get(0).closed);
+    }
+
+    @Test
+    public void aPointThatGoesOffTheTopOrLeftIsRejected() {
+        // 10,10 then a -20 X offset lands at -10, which cannot be on the image.
+        TapScript script = TapScriptParser.parse("brush 10 10 -20 0\n");
+        assertTrue(script.isEmpty());
+        assertEquals(1, script.warnings.size());
+    }
+
+    @Test
+    public void groupSpeedIsReadAndClamped() {
+        TapScript fast = TapScriptParser.parse("# group: coast, speed 8\nbrush 0 0 10 0\n");
+        assertEquals(8, fast.groups.get(0).speedMsPerStep);
+
+        TapScript slow = TapScriptParser.parse("# group: coast, speed 999\nbrush 0 0 10 0\n");
+        assertEquals(TapScript.MAX_SPEED_MS_PER_STEP, slow.groups.get(0).speedMsPerStep);
+
+        TapScript none = TapScriptParser.parse("# group: coast\nbrush 0 0 10 0\n");
+        assertEquals(TapScript.DEFAULT_SPEED_MS_PER_STEP, none.groups.get(0).speedMsPerStep);
+    }
+
+    @Test
+    public void speedIsNotPartOfTheGroupLabel() {
+        TapScript script = TapScriptParser.parse("# group: coastline, speed 18\nbrush 0 0 5 5\n");
+        assertEquals("coastline", script.groups.get(0).label);
+    }
+
+    @Test
     public void negativeCoordinatesAreRejected() {
         assertNull(TapScriptParser.parsePoint("-4 9"));
         assertNotNull(TapScriptParser.parsePoint("4 9"));

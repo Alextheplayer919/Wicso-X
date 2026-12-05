@@ -14,6 +14,11 @@ import java.util.List;
  */
 public final class TapScript {
 
+    /** Brush speed: milliseconds spent per ~6 px of path. */
+    public static final int DEFAULT_SPEED_MS_PER_STEP = 25;
+    public static final int MIN_SPEED_MS_PER_STEP = 4;
+    public static final int MAX_SPEED_MS_PER_STEP = 80;
+
     /** One point on the artwork, in image pixels. */
     public static final class Point {
         public final int x;
@@ -47,7 +52,7 @@ public final class TapScript {
     public enum Kind {
         /** A single stationary press. */
         TAP,
-        /** A press that drags through a polyline, drawing a continuous line. */
+        /** A press that drags through a path, drawing a continuous line. */
         STROKE
     }
 
@@ -57,24 +62,34 @@ public final class TapScript {
         public final List<Point> points;
         /** 1-based source line, for messages. */
         public final int line;
+        /** True when the path should be smoothed into a curve through the points. */
+        public final boolean curved;
+        /** True when the path should come back to its first point. */
+        public final boolean closed;
 
-        private Action(Kind kind, List<Point> points, int line) {
+        private Action(Kind kind, List<Point> points, int line, boolean curved, boolean closed) {
             this.kind = kind;
             this.points = Collections.unmodifiableList(new ArrayList<>(points));
             this.line = line;
+            this.curved = curved;
+            this.closed = closed;
         }
 
         public static Action tap(int x, int y, int line) {
             List<Point> single = new ArrayList<>(1);
             single.add(new Point(x, y));
-            return new Action(Kind.TAP, single, line);
+            return new Action(Kind.TAP, single, line, false, false);
         }
 
         public static Action stroke(List<Point> points, int line) {
+            return stroke(points, line, false, false);
+        }
+
+        public static Action stroke(List<Point> points, int line, boolean curved, boolean closed) {
             if (points.size() < 2) {
                 throw new IllegalArgumentException("A stroke needs at least two points");
             }
-            return new Action(Kind.STROKE, points, line);
+            return new Action(Kind.STROKE, points, line, curved, closed);
         }
 
         public boolean isStroke() {
@@ -106,12 +121,13 @@ public final class TapScript {
                 return false;
             }
             Action a = (Action) other;
-            return kind == a.kind && points.equals(a.points);
+            return kind == a.kind && curved == a.curved && closed == a.closed
+                    && points.equals(a.points);
         }
 
         @Override
         public int hashCode() {
-            return kind.hashCode() * 31 + points.hashCode();
+            return (kind.hashCode() * 31 + points.hashCode()) * 31 + (curved ? 1 : 0) + (closed ? 2 : 0);
         }
 
         @Override
@@ -119,7 +135,8 @@ public final class TapScript {
             if (kind == Kind.TAP) {
                 return "tap " + start().x + " " + start().y;
             }
-            StringBuilder sb = new StringBuilder("brush");
+            StringBuilder sb = new StringBuilder(
+                    closed ? (curved ? "blob" : "shape") : (curved ? "curve" : "brush"));
             for (Point p : points) {
                 sb.append(' ').append(p.x).append(' ').append(p.y);
             }
@@ -130,6 +147,8 @@ public final class TapScript {
     /** A run of actions played back to back, then a pause. */
     public static final class Group {
         public final String label;
+        /** Milliseconds per sampled step for strokes in this group. */
+        public final int speedMsPerStep;
         /** Colour written in the header as "#rrggbb", or {@code null}. */
         public final String color;
         public final List<Action> actions;
@@ -137,10 +156,17 @@ public final class TapScript {
         public final int line;
 
         public Group(String label, String color, List<Action> actions, int line) {
+            this(label, color, actions, line, DEFAULT_SPEED_MS_PER_STEP);
+        }
+
+        public Group(String label, String color, List<Action> actions, int line,
+                     int speedMsPerStep) {
             this.label = label;
             this.color = color;
             this.actions = Collections.unmodifiableList(new ArrayList<>(actions));
             this.line = line;
+            this.speedMsPerStep = Numbers.clamp(speedMsPerStep,
+                    MIN_SPEED_MS_PER_STEP, MAX_SPEED_MS_PER_STEP);
         }
 
         public int tapCount() {

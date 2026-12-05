@@ -143,6 +143,31 @@ public final class RegionMath {
     public static java.util.List<java.util.List<int[]>> strokeToScreenPath(
             java.util.List<TapScript.Point> points,
             int imageWidth, int imageHeight, Region box, Region blocked) {
+        return strokeToScreenPath(points, false, false, imageWidth, imageHeight, box, blocked);
+    }
+
+    /** Convenience overload taking a whole action. */
+    public static java.util.List<java.util.List<int[]>> strokeToScreenPath(
+            TapScript.Action action,
+            int imageWidth, int imageHeight, Region box, Region blocked) {
+        return strokeToScreenPath(action.points, action.curved, action.closed,
+                imageWidth, imageHeight, box, blocked);
+    }
+
+    /**
+     * @param curved smooth the path with a Catmull-Rom spline through every point
+     * @param closed append the first point again, so islands join up seamlessly
+     */
+    public static java.util.List<java.util.List<int[]>> strokeToScreenPath(
+            java.util.List<TapScript.Point> points, boolean curved, boolean closed,
+            int imageWidth, int imageHeight, Region box, Region blocked) {
+        if (curved) {
+            points = smoothPath(points, closed);
+        } else if (closed && points != null && points.size() >= 2) {
+            java.util.List<TapScript.Point> looped = new java.util.ArrayList<>(points);
+            looped.add(points.get(0));
+            points = looped;
+        }
         java.util.List<java.util.List<int[]>> segments = new java.util.ArrayList<>();
         if (points == null || points.size() < 2) {
             return segments;
@@ -178,6 +203,60 @@ public final class RegionMath {
             segments.add(current);
         }
         return segments;
+    }
+
+    /**
+     * Catmull-Rom spline through the given points: the curve passes exactly
+     * through every control point, which is what makes hand-written coastline
+     * coordinates land where the script says. Endpoints are duplicated so the
+     * curve starts and finishes on the first and last point.
+     */
+    static java.util.List<TapScript.Point> smoothPath(java.util.List<TapScript.Point> points,
+                                                      boolean closed) {
+        if (points == null || points.size() < 3) {
+            if (closed && points != null && points.size() >= 2) {
+                java.util.List<TapScript.Point> looped = new java.util.ArrayList<>(points);
+                looped.add(points.get(0));
+                return looped;
+            }
+            return points;
+        }
+        java.util.List<TapScript.Point> src = new java.util.ArrayList<>(points);
+        if (closed) {
+            src.add(points.get(0));
+        }
+        int last = src.size() - 1;
+        java.util.List<TapScript.Point> out = new java.util.ArrayList<>();
+        for (int i = 0; i < last; i++) {
+            TapScript.Point p0 = src.get(Math.max(0, i - 1));
+            TapScript.Point p1 = src.get(i);
+            TapScript.Point p2 = src.get(i + 1);
+            TapScript.Point p3 = src.get(Math.min(last, i + 2));
+            // Segment length decides the number of samples; ~4 px apart.
+            int steps = Math.max(2, (int) Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / 4.0));
+            for (int step = 0; step < steps; step++) {
+                double t = (double) step / (double) steps;
+                out.add(catmullRom(p0, p1, p2, p3, t));
+            }
+        }
+        out.add(src.get(last));
+        return out;
+    }
+
+    private static TapScript.Point catmullRom(TapScript.Point p0, TapScript.Point p1,
+                                              TapScript.Point p2, TapScript.Point p3,
+                                              double t) {
+        double t2 = t * t;
+        double t3 = t2 * t;
+        int x = (int) Math.round(0.5 * ((2 * p1.x)
+                + (-p0.x + p2.x) * t
+                + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2
+                + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3));
+        int y = (int) Math.round(0.5 * ((2 * p1.y)
+                + (-p0.y + p2.y) * t
+                + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2
+                + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3));
+        return new TapScript.Point(Math.max(0, x), Math.max(0, y));
     }
 
     /** True when an image point is inside the artwork. */

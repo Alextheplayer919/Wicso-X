@@ -8,9 +8,12 @@ region box at playback time.
 
 | Line | Meaning |
 | --- | --- |
-| `# group: <label>` | Starts a new group. Optional `, color #rrggbb` is kept for reference. |
+| `# group: <label>` | Starts a new group. Options in the header: `color #rrggbb` (reference only) and `speed N` (ms per 6 px of stroke, 4–80, default 25). |
 | `tap <x> <y>` | One press at image pixel `(x, y)`. |
-| `brush x1 y1 x2 y2 ...` | A continuous drag through the points. Two points = straight line, three or more = polyline. `-` and `->` between points are ignored. |
+| `brush x1 y1 x2 y2 ...` | A continuous drag through the points. Two points = straight line, three or more = polyline. Any direction — diagonals, L-bends, zig-zags. |
+| `curve x1 y1 x2 y2 ...` | Same points, smoothed into a Catmull-Rom curve that passes through every point. |
+| `shape x1 y1 x2 y2 ...` | A closed polyline: the path returns to its first point. |
+| `blob x1 y1 x2 y2 ...` | Curved **and** closed — the natural choice for coastlines and islands. |
 | `<x> <y>` / `<x>, <y>` / `<x>,<y>` | Same as `tap`, for pasted spreadsheet rows. |
 | `# pause` | Ends the current group; a tool-change stop is inserted here. |
 | `# ...` / `// ...` | Comment, ignored. |
@@ -20,26 +23,41 @@ region box at playback time.
 the end of the file. Taps written before the first group header are collected
 into an implicit "Group 1".
 
+## Relative points
+
+Points are absolute image pixels, but a `+x +y` / `-x -y` pair is an **offset from
+the previous point**. That makes repeated patterns (island chains, hatching,
+borders) short and easy to shift around:
+
+```text
+blob 500 500 +60 0 +60 +60 -60 +60 -60 -60
+```
+
+The first point is absolute; the rest walk from it. A resulting negative
+coordinate is rejected, because it cannot be on the image.
+
 ## Example
 
 ```text
 # group: base fill, color #c9a84c
 tap 412 880
 tap 530 910
-tap 512 640
 
 # pause
 
-# group: coast dots
-tap 300 700
-tap 304 702
-tap 308 707
+# group: coastline, color #2a2a2a, speed 18
+blob 300 700 420 660 520 700 500 800 380 840 290 790
 
 # pause
 
-# group: border, color #2a2a2a
-brush 20 20 60 20 100 20
-brush 100 20 100 60
+# group: rivers, color #6fa8c9, speed 12
+curve 380 760 420 700 470 660 520 640
+brush 520 640 560 620 600 610
+
+# pause
+
+# group: borders
+shape 20 20 1040 20 1040 1040 20 1040
 ```
 
 ## Rules and edge cases
@@ -55,10 +73,13 @@ brush 100 20 100 60
 - **Rounding.** Point `(0,0)` maps to the box's top-left corner and
   `(width-1, height-1)` to its bottom-right corner, so a full-canvas script
   covers the box edge to edge.
-- **Taps vs strokes.** A `tap` is a stationary 40 ms press. A `brush` is one
+- **Taps vs strokes.** A `tap` is a stationary 40 ms press. A stroke is one
   gesture: the path is sampled about every 6 screen pixels and dispatched as a
-  single drag, so the brush never lifts mid-line. Duration scales with length
-  (about 6 ms per sample, clamped to 60–2000 ms).
+  single drag, so the brush never lifts mid-line. Its duration is
+  `samples × speed` (the group's `speed`, clamped 500–6000 ms).
+- **Playback waits for each gesture to finish** before starting the next one,
+  plus the delay slider (and 250 ms more after a stroke). Nothing can cancel a
+  stroke half-way.
 - **Strokes that leave the artwork or cross the floating pad are split.** Each
   uninterrupted run is dispatched as its own drag; a run shorter than one
   sample is dropped entirely rather than drawn as a stray dot.
