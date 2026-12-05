@@ -28,6 +28,22 @@ public final class TapAccessibilityService extends AccessibilityService {
     private static final String CHANNEL_ID = "playback";
     private static final int NOTIFICATION_ID = 42;
     private static final long TAP_DURATION_MS = 40L;
+    /**
+     * A painting app only samples a drag while it is moving, so a stroke that
+     * finishes in a few frames draws almost nothing. The per-step time comes from
+     * the group header ("speed 25"); these are the bounds.
+     */
+    /** Never shorter than this, so a short stroke is not over in a blink. */
+    private static final long STROKE_MIN_DURATION_MS = 1200L;
+    /**
+     * Ceiling for one stroke. Anything faster than the script asks for would be
+     * dropped by painting apps, so this is generous rather than tight: a very
+     * long coastline is allowed to take up to half a minute.
+     */
+    private static final long STROKE_MAX_DURATION_MS = 30000L;
+    /** Watchdog: if a gesture never reports completion, stop waiting forever. */
+    /** Long enough for the slowest stroke plus slack; never chops a long line. */
+    private static final long GESTURE_TIMEOUT_MS = 35000L;
 
     private static TapAccessibilityService instance;
     private static final List<PlaybackListener> listeners = new ArrayList<>();
@@ -41,6 +57,7 @@ public final class TapAccessibilityService extends AccessibilityService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private PlaybackEngine engine;
     private boolean notificationShown;
+    private long gestureStartedAt;
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -237,11 +254,26 @@ public final class TapAccessibilityService extends AccessibilityService {
             return;
         }
         long now = android.os.SystemClock.uptimeMillis();
+        // Never start a gesture while the previous one is still running: a new
+        // dispatch cancels it, which is what chopped strokes into short lines.
+        if (engine.isWaitingForGesture()) {
+            if (now - gestureStartedAt > GESTURE_TIMEOUT_MS) {
+                Log.w(TAG, "Gesture never completed; continuing");
+                engine.abandonGesture(now);
+            } else {
+                return;
+            }
+        }
         PlaybackEngine.Step step = engine.tick(now);
 
         switch (step.type) {
             case TAP:
                 performTap(step.screenX, step.screenY);
+                notifyStatus(engine.progressText());
+                break;
+
+            case STROKE:
+                performStroke(step);
                 notifyStatus(engine.progressText());
                 break;
 
@@ -267,6 +299,50 @@ public final class TapAccessibilityService extends AccessibilityService {
         }
     }
 
+    /**
+     * Drags one continuous line (or several, when a stroke is split around the
+     * floating pad). The whole path is one gesture so the brush never lifts.
+     */
+    private void performStroke(PlaybackEngine.Step step) {
+        if (step.paths == null || step.paths.isEmpty()) {
+            return;
+        }
+        GestureDescription.Builder builder = new GestureDescription.Builder();
+        for (java.util.List<int[]> segment : step.paths) {
+            if (segment.size() < 2) {
+                continue;
+            }
+            Path path = new Path();
+            path.moveTo(segment.get(0)[0], segment.get(0)[1]);
+            for (int i = 1; i < segment.size(); i++) {
+                path.lineTo(segment.get(i)[0], segment.get(i)[1]);
+            }
+            int perStep = Math.max(TapScript.MIN_SPEED_MS_PER_STEP,
+                    Math.min(TapScript.MAX_SPEED_MS_PER_STEP, step.strokeSpeedMsPerStep));
+            long duration = Math.max(STROKE_MIN_DURATION_MS,
+                    Math.min(STROKE_MAX_DURATION_MS, (long) segment.size() * perStep));
+            builder.addStroke(new GestureDescription.StrokeDescription(path, 0, duration));
+        }
+        GestureDescription gesture = builder.build();
+        gestureStartedAt = android.os.SystemClock.uptimeMillis();
+        boolean accepted = dispatchGesture(gesture, new GestureResultCallback() {
+            @Override
+            public void onCompleted(GestureDescription gestureDescription) {
+                onGestureDone();
+            }
+
+            @Override
+            public void onCancelled(GestureDescription gestureDescription) {
+                Log.w(TAG, "A brush stroke was cancelled by the system.");
+                onGestureDone();
+            }
+        }, null);
+        if (!accepted) {
+            Log.w(TAG, "System refused a brush stroke.");
+            onGestureDone();
+        }
+    }
+
     private void performTap(int x, int y) {
         Path path = new Path();
         path.moveTo(x, y);
@@ -275,20 +351,34 @@ public final class TapAccessibilityService extends AccessibilityService {
         GestureDescription gesture = new GestureDescription.Builder()
                 .addStroke(stroke)
                 .build();
+        gestureStartedAt = android.os.SystemClock.uptimeMillis();
         boolean accepted = dispatchGesture(gesture, new GestureResultCallback() {
             @Override
             public void onCompleted(GestureDescription gestureDescription) {
-                // Nothing to do; the next tick is already scheduled.
+                onGestureDone();
             }
 
             @Override
             public void onCancelled(GestureDescription gestureDescription) {
                 Log.w(TAG, "A tap was cancelled by the system.");
+                onGestureDone();
             }
         }, null);
         if (!accepted) {
             Log.w(TAG, "System refused a tap at " + x + "," + y);
+            onGestureDone();
         }
+    }
+
+    /** The single place that releases the engine after a gesture. */
+    private void onGestureDone() {
+        if (engine == null) {
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        engine.onGestureFinished(now);
+        handler.removeCallbacks(ticker);
+        handler.postDelayed(ticker, Math.max(1, engine.millisUntilNextTick(now)));
     }
 
     // ---- notification ----------------------------------------------------

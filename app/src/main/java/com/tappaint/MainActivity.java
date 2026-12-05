@@ -200,7 +200,7 @@ public final class MainActivity extends Activity implements TapAccessibilityServ
             scriptDetail.setVisibility(View.GONE);
             return;
         }
-        scriptStatus.setText(Numbers.plural(script.tapCount(), "tap", "taps")
+        scriptStatus.setText(script.describe()
                 + " in " + Numbers.plural(script.groupCount(), "group", "groups"));
         scriptStatus.setTextColor(getColor(R.color.text_primary));
 
@@ -210,8 +210,8 @@ public final class MainActivity extends Activity implements TapAccessibilityServ
 
         StringBuilder detail = new StringBuilder();
         if (state.hasImage()) {
-            detail.append(active).append(" of ").append(script.tapCount())
-                    .append(" taps land on the artwork");
+            detail.append(active).append(" of ").append(script.actionCount())
+                    .append(" taps and strokes land on the artwork");
             if (outside > 0) {
                 detail.append("  ·  ").append(outside).append(" outside the image");
             }
@@ -272,7 +272,7 @@ public final class MainActivity extends Activity implements TapAccessibilityServ
             return;
         }
         progressLabel.setText(probe.countActiveTaps() + " of " + probe.tapCount()
-                + " taps will land on the artwork.");
+                + " taps and strokes will land on the artwork.");
     }
 
     // ---- actions ---------------------------------------------------------
@@ -375,7 +375,7 @@ public final class MainActivity extends Activity implements TapAccessibilityServ
         try {
             state.importScriptFile(uri);
             TapScript script = state.script();
-            ToastHelper.show(this, Numbers.plural(script.tapCount(), "tap", "taps")
+            ToastHelper.show(this, script.describe()
                     + " loaded in " + Numbers.plural(script.groupCount(), "group", "groups") + ".");
             refreshScript();
             refreshControls();

@@ -22,6 +22,8 @@ public final class PlaybackEngine {
     public enum StepType {
         /** Press this point. */
         TAP,
+        /** Drag this path, drawing a continuous line. */
+        STROKE,
         /** Nothing to do yet — call back later. */
         NOTHING,
         /** A group ended. Change tool/colour, then call {@link #continueAfterGroup(long)}. */
@@ -34,6 +36,10 @@ public final class PlaybackEngine {
         public final StepType type;
         public final int screenX;
         public final int screenY;
+        /** For {@link StepType#STROKE}: one or more screen-space polylines. */
+        public final java.util.List<java.util.List<int[]>> paths;
+        /** For {@link StepType#STROKE}: ms per sampled step, from the group header. */
+        public final int strokeSpeedMsPerStep;
         public final int groupIndex;
         public final int groupCount;
         public final String groupLabel;
@@ -43,9 +49,27 @@ public final class PlaybackEngine {
 
         private Step(StepType type, int screenX, int screenY, int groupIndex, int groupCount,
                      String groupLabel, int tapsDone, int tapCount, int skipped) {
+            this(type, screenX, screenY, null, groupIndex, groupCount, groupLabel,
+                    tapsDone, tapCount, skipped);
+        }
+
+        private Step(StepType type, int screenX, int screenY,
+                     java.util.List<java.util.List<int[]>> paths,
+                     int groupIndex, int groupCount,
+                     String groupLabel, int tapsDone, int tapCount, int skipped) {
+            this(type, screenX, screenY, paths, TapScript.DEFAULT_SPEED_MS_PER_STEP,
+                    groupIndex, groupCount, groupLabel, tapsDone, tapCount, skipped);
+        }
+
+        private Step(StepType type, int screenX, int screenY,
+                     java.util.List<java.util.List<int[]>> paths, int strokeSpeedMsPerStep,
+                     int groupIndex, int groupCount,
+                     String groupLabel, int tapsDone, int tapCount, int skipped) {
             this.type = type;
+            this.strokeSpeedMsPerStep = strokeSpeedMsPerStep;
             this.screenX = screenX;
             this.screenY = screenY;
+            this.paths = paths;
             this.groupIndex = groupIndex;
             this.groupCount = groupCount;
             this.groupLabel = groupLabel;
@@ -61,6 +85,10 @@ public final class PlaybackEngine {
         public boolean isTap() {
             return type == StepType.TAP;
         }
+
+        public boolean isStroke() {
+            return type == StepType.STROKE;
+        }
     }
 
     private TapScript script;
@@ -70,6 +98,8 @@ public final class PlaybackEngine {
     private int imageWidth;
     private int imageHeight;
     private long tapGapMs = 60;
+    /** Gap enforced after a brush stroke; strokes are slow gestures. */
+    private long strokeGapMs = 250;
     private long groupGapMs = 400;
 
     private State state = State.IDLE;
@@ -79,6 +109,7 @@ public final class PlaybackEngine {
     private int tapsDone;
     private int skipped;
     private int lastGroupCount;
+    private boolean lastWasStroke;
 
     public void setScript(TapScript script) {
         this.script = script;
@@ -130,6 +161,14 @@ public final class PlaybackEngine {
         return tapGapMs;
     }
 
+    public void setStrokeGapMs(long millis) {
+        this.strokeGapMs = Numbers.clamp(millis, 0, 10000);
+    }
+
+    public long strokeGapMs() {
+        return strokeGapMs;
+    }
+
     public void setGroupGapMs(long millis) {
         this.groupGapMs = Numbers.clamp(millis, 0, 10000);
     }
@@ -146,8 +185,9 @@ public final class PlaybackEngine {
         return skipped;
     }
 
+    /** Taps plus strokes — every instruction the script will draw. */
     public int tapCount() {
-        return script == null ? 0 : script.tapCount();
+        return script == null ? 0 : script.actionCount();
     }
 
     public void reset() {
@@ -207,11 +247,26 @@ public final class PlaybackEngine {
         }
     }
 
+    /**
+     * True when the engine handed out a gesture and is waiting for the caller to
+     * report that it finished. While this is true nothing else may be dispatched.
+     */
+    public boolean isWaitingForGesture() {
+        return state == State.RUNNING && nextTapAt == Long.MAX_VALUE;
+    }
+
     /** Resume the next group; its first tap plays on the next tick. */
     public void continueAfterGroup(long now) {
         if (state == State.GROUP_BOUNDARY) {
             state = State.RUNNING;
             nextTapAt = Math.max(0, now);
+        }
+    }
+
+    /** Called when a dispatched gesture never completes (e.g. the system dropped it). */
+    public void abandonGesture(long now) {
+        if (state == State.RUNNING && nextTapAt == Long.MAX_VALUE) {
+            nextTapAt = now + tapGapMs;
         }
     }
 
@@ -244,7 +299,7 @@ public final class PlaybackEngine {
 
         TapScript.Group group = script.groups.get(groupIndex);
 
-        if (tapIndex >= group.taps.size()) {
+        if (tapIndex >= group.actions.size()) {
             boolean lastGroup = groupIndex >= script.groups.size() - 1;
             if (lastGroup) {
                 state = State.FINISHED;
@@ -257,15 +312,33 @@ public final class PlaybackEngine {
                     tapsDone, script.tapCount(), skipped);
             groupIndex++;
             tapIndex = 0;
-            lastGroupCount = group.taps.size();
+            lastGroupCount = group.actions.size();
             return boundary;
         }
 
-        TapScript.Tap tap = group.taps.get(tapIndex);
+        TapScript.Action action = group.actions.get(tapIndex);
         tapIndex++;
         tapsDone++;
 
-        int[] screen = RegionMath.imageToScreen(tap.x, tap.y, imageWidth, imageHeight, box);
+        if (action.isStroke()) {
+            java.util.List<java.util.List<int[]>> paths = RegionMath.strokeToScreenPath(
+                    action, imageWidth, imageHeight, box, blocked);
+            if (paths.isEmpty()) {
+                skipped++;
+                lastWasStroke = false;
+                nextTapAt = now + tapGapMs;
+                return new Step(StepType.NOTHING, 0, 0, groupIndex, script.groupCount(),
+                        group.label, tapsDone, script.tapCount(), skipped);
+            }
+            lastWasStroke = true;
+            nextTapAt = Long.MAX_VALUE;   // wait for onGestureFinished
+            return new Step(StepType.STROKE, paths.get(0).get(0)[0], paths.get(0).get(0)[1],
+                    paths, group.speedMsPerStep, groupIndex, script.groupCount(), group.label,
+                    tapsDone, script.tapCount(), skipped);
+        }
+
+        TapScript.Point point = action.start();
+        int[] screen = RegionMath.imageToScreen(point.x, point.y, imageWidth, imageHeight, box);
         // The floating pad is the one spot on screen that is ours; skip it.
         if (screen != null && blocked != null && blocked.contains(screen[0], screen[1])) {
             screen = null;
@@ -277,9 +350,21 @@ public final class PlaybackEngine {
                     group.label, tapsDone, script.tapCount(), skipped);
         }
 
-        nextTapAt = now + tapGapMs;
+        lastWasStroke = false;
+        nextTapAt = Long.MAX_VALUE;   // wait for onGestureFinished
         return new Step(StepType.TAP, screen[0], screen[1], groupIndex, script.groupCount(),
                 group.label, tapsDone, script.tapCount(), skipped);
+    }
+
+    /**
+     * Called by the caller once the gesture it dispatched has actually finished.
+     * Real completion can be far later than the scheduled gap (a tap is ~40 ms,
+     * a long brush stroke seconds), and dispatching while one is still running
+     * cancels it — which is why playback waits for this.
+     */
+    public void onGestureFinished(long now) {
+        long gap = lastWasStroke ? strokeGapMs : tapGapMs;
+        nextTapAt = now + gap;
     }
 
     /** How long the caller should wait before calling tick again. */
@@ -291,14 +376,22 @@ public final class PlaybackEngine {
         return Math.max(1, delta);
     }
 
-    /** Counts how many taps of the loaded script would actually fire. */
+    /** Counts how many taps and strokes of the loaded script would actually fire. */
     public int countActiveTaps() {
         if (script == null || !hasImage() || box == null) {
             return 0;
         }
         int active = 0;
-        for (TapScript.Tap tap : script.allTaps()) {
-            int[] screen = RegionMath.imageToScreen(tap.x, tap.y, imageWidth, imageHeight, box);
+        for (TapScript.Action action : script.allActions()) {
+            if (action.isStroke()) {
+                if (!RegionMath.strokeToScreenPath(action, imageWidth, imageHeight, box, blocked)
+                        .isEmpty()) {
+                    active++;
+                }
+                continue;
+            }
+            TapScript.Point point = action.start();
+            int[] screen = RegionMath.imageToScreen(point.x, point.y, imageWidth, imageHeight, box);
             if (screen == null) {
                 continue;
             }
@@ -315,9 +408,12 @@ public final class PlaybackEngine {
             return 0;
         }
         int outside = 0;
-        for (TapScript.Tap tap : script.allTaps()) {
-            if (tap.x < 0 || tap.y < 0 || tap.x >= imageWidth || tap.y >= imageHeight) {
-                outside++;
+        for (TapScript.Action action : script.allActions()) {
+            for (TapScript.Point p : action.points) {
+                if (!RegionMath.insideImage(p.x, p.y, imageWidth, imageHeight)) {
+                    outside++;
+                    break;
+                }
             }
         }
         return outside;
@@ -329,7 +425,7 @@ public final class PlaybackEngine {
             return "Idle";
         }
         if (state == State.FINISHED) {
-            return "Finished · " + tapsDone + " taps" + skippedSuffix();
+            return "Finished · " + tapsDone + " drawn" + skippedSuffix();
         }
         if (state == State.GROUP_BOUNDARY) {
             return "Paused after group " + Math.max(1, groupIndex) + " of " + script.groupCount()
@@ -342,7 +438,7 @@ public final class PlaybackEngine {
         TapScript.Group g = script.groups.get(gi);
         String label = g.label == null || g.label.isEmpty() ? "Group" : g.label;
         return "Group " + (gi + 1) + " of " + script.groupCount() + " · " + label
-                + " — " + tapsDone + " of " + script.tapCount() + " taps" + skippedSuffix();
+                + " — " + tapsDone + " of " + script.actionCount() + " drawn" + skippedSuffix();
     }
 
     private String skippedSuffix() {

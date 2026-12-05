@@ -31,6 +31,9 @@ public final class AppState {
      */
     public static final long MIN_DELAY_MS = 50L;
 
+    /** Extra breathing room after a brush stroke, on top of the delay slider. */
+    public static final long STROKE_GAP_MS = 250L;
+
     private static AppState instance;
 
     private final SharedPreferences prefs;
@@ -153,6 +156,7 @@ public final class AppState {
         engine.setBox(region());
         engine.setScript(script());
         engine.setTapGapMs(Math.max(MIN_DELAY_MS, delayMs()));
+        engine.setStrokeGapMs(STROKE_GAP_MS);
         return engine;
     }
 }

@@ -106,6 +106,65 @@ public class RegionMathTest {
         assertArrayEquals(new int[]{500, 1000}, bottomRight);
     }
 
+    // ---- strokes and curves ---------------------------------------------
+
+    @Test
+    public void aDiagonalStrokeMapsEveryDirection() {
+        Region box = new Region(0, 0, 99, 99);
+        java.util.List<TapScript.Point> pts = java.util.Arrays.asList(
+                new TapScript.Point(0, 0), new TapScript.Point(99, 99), new TapScript.Point(0, 99));
+        java.util.List<java.util.List<int[]>> path =
+                RegionMath.strokeToScreenPath(pts, 100, 100, box, null);
+        assertEquals(1, path.size());
+        int[] first = path.get(0).get(0);
+        int[] last = path.get(0).get(path.get(0).size() - 1);
+        assertEquals(0, first[0]);
+        assertEquals(99, last[1]);      // down-left diagonal ended at the bottom-left
+    }
+
+    @Test
+    public void aClosedShapeComesBackToItsFirstPoint() {
+        Region box = new Region(0, 0, 99, 99);
+        TapScript.Action shape = TapScript.Action.stroke(java.util.Arrays.asList(
+                new TapScript.Point(10, 10), new TapScript.Point(90, 10),
+                new TapScript.Point(50, 90)), 1, false, true);
+        java.util.List<int[]> path = RegionMath.strokeToScreenPath(shape, 100, 100, box, null).get(0);
+        int[] first = path.get(0);
+        int[] last = path.get(path.size() - 1);
+        assertEquals(first[0], last[0]);
+        assertEquals(first[1], last[1]);
+    }
+
+    @Test
+    public void aCurvePassesThroughItsControlPoints() {
+        java.util.List<TapScript.Point> pts = java.util.Arrays.asList(
+                new TapScript.Point(0, 0), new TapScript.Point(100, 100),
+                new TapScript.Point(200, 0), new TapScript.Point(300, 100));
+        java.util.List<TapScript.Point> smooth = RegionMath.smoothPath(pts, false);
+        assertTrue(smooth.size() > pts.size());
+        assertEquals(pts.get(0), smooth.get(0));
+        assertEquals(pts.get(pts.size() - 1), smooth.get(smooth.size() - 1));
+        // The spline bulges above the straight chord between points 1 and 2.
+        boolean bulges = smooth.stream().anyMatch(p -> p.y < 100 && p.x > 100 && p.x < 200);
+        assertTrue(bulges);
+    }
+
+    @Test
+    public void aClosedCurveJoinsUpSmoothly() {
+        java.util.List<TapScript.Point> pts = java.util.Arrays.asList(
+                new TapScript.Point(0, 50), new TapScript.Point(50, 0),
+                new TapScript.Point(100, 50), new TapScript.Point(50, 100));
+        java.util.List<TapScript.Point> smooth = RegionMath.smoothPath(pts, true);
+        assertEquals(smooth.get(0), smooth.get(smooth.size() - 1));
+    }
+
+    @Test
+    public void smoothingNeedsAtLeastThreePoints() {
+        java.util.List<TapScript.Point> two = java.util.Arrays.asList(
+                new TapScript.Point(0, 0), new TapScript.Point(10, 10));
+        assertEquals(2, RegionMath.smoothPath(two, false).size());
+    }
+
     // ---- corner resizing used by the floating overlay -------------------
 
     @Test
