@@ -198,8 +198,13 @@ public class TapScriptParserTest {
 
     @Test
     public void groupSpeedIsReadAndClamped() {
-        TapScript fast = TapScriptParser.parse("# group: coast, speed 8\nbrush 0 0 10 0\n");
-        assertEquals(8, fast.groups.get(0).speedMsPerStep);
+        // Anything faster than the floor is raised to it: a stroke dispatched
+        // quicker than the app can sample lands as a short stub.
+        TapScript tooFast = TapScriptParser.parse("# group: coast, speed 2\nbrush 0 0 10 0\n");
+        assertEquals(TapScript.MIN_SPEED_MS_PER_STEP, tooFast.groups.get(0).speedMsPerStep);
+
+        TapScript normal = TapScriptParser.parse("# group: coast, speed 60\nbrush 0 0 10 0\n");
+        assertEquals(60, normal.groups.get(0).speedMsPerStep);
 
         TapScript slow = TapScriptParser.parse("# group: coast, speed 999\nbrush 0 0 10 0\n");
         assertEquals(TapScript.MAX_SPEED_MS_PER_STEP, slow.groups.get(0).speedMsPerStep);

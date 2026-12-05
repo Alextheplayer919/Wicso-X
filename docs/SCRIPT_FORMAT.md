@@ -8,7 +8,7 @@ region box at playback time.
 
 | Line | Meaning |
 | --- | --- |
-| `# group: <label>` | Starts a new group. Options in the header: `color #rrggbb` (reference only) and `speed N` (ms per 6 px of stroke, 4–80, default 25). |
+| `# group: <label>` | Starts a new group. Options in the header: `color #rrggbb` (reference only) and `speed N` (ms per 6 px of stroke, 45–160, default 45; anything faster is raised to the floor). |
 | `tap <x> <y>` | One press at image pixel `(x, y)`. |
 | `brush x1 y1 x2 y2 ...` | A continuous drag through the points. Two points = straight line, three or more = polyline. Any direction — diagonals, L-bends, zig-zags. |
 | `curve x1 y1 x2 y2 ...` | Same points, smoothed into a Catmull-Rom curve that passes through every point. |
@@ -76,7 +76,9 @@ shape 20 20 1040 20 1040 1040 20 1040
 - **Taps vs strokes.** A `tap` is a stationary 40 ms press. A stroke is one
   gesture: the path is sampled about every 6 screen pixels and dispatched as a
   single drag, so the brush never lifts mid-line. Its duration is
-  `samples × speed` (the group's `speed`, clamped 500–6000 ms).
+  `samples × speed` (the group's `speed`, clamped 1.2–30 s), i.e. roughly
+  130 px per second at the default — slow enough for a painting app to follow
+  the whole line instead of dropping it after a few pixels.
 - **Playback waits for each gesture to finish** before starting the next one,
   plus the delay slider (and 250 ms more after a stroke). Nothing can cancel a
   stroke half-way.

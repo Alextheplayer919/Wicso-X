@@ -14,10 +14,19 @@ import java.util.List;
  */
 public final class TapScript {
 
-    /** Brush speed: milliseconds spent per ~6 px of path. */
-    public static final int DEFAULT_SPEED_MS_PER_STEP = 25;
-    public static final int MIN_SPEED_MS_PER_STEP = 4;
-    public static final int MAX_SPEED_MS_PER_STEP = 80;
+    /**
+     * Brush speed: milliseconds spent per ~6 px of path.
+     *
+     * <p>Painting apps sample touch input at their own rate and throw a stroke
+     * away when events arrive faster than they can consume them, which is why a
+     * too-fast stroke lands as a short stub. 45 ms per 6 px (~133 px/s) is the
+     * safe floor: anything quicker is raised to it rather than obeyed, so a
+     * script can never draw a broken line. Real brush speeds sit well under
+     * this, so the floor does not slow normal drawing down.
+     */
+    public static final int DEFAULT_SPEED_MS_PER_STEP = 45;
+    public static final int MIN_SPEED_MS_PER_STEP = 45;
+    public static final int MAX_SPEED_MS_PER_STEP = 160;
 
     /** One point on the artwork, in image pixels. */
     public static final class Point {

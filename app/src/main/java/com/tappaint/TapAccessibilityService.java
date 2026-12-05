@@ -33,10 +33,17 @@ public final class TapAccessibilityService extends AccessibilityService {
      * finishes in a few frames draws almost nothing. The per-step time comes from
      * the group header ("speed 25"); these are the bounds.
      */
-    private static final long STROKE_MIN_DURATION_MS = 500L;
-    private static final long STROKE_MAX_DURATION_MS = 6000L;
+    /** Never shorter than this, so a short stroke is not over in a blink. */
+    private static final long STROKE_MIN_DURATION_MS = 1200L;
+    /**
+     * Ceiling for one stroke. Anything faster than the script asks for would be
+     * dropped by painting apps, so this is generous rather than tight: a very
+     * long coastline is allowed to take up to half a minute.
+     */
+    private static final long STROKE_MAX_DURATION_MS = 30000L;
     /** Watchdog: if a gesture never reports completion, stop waiting forever. */
-    private static final long GESTURE_TIMEOUT_MS = 12000L;
+    /** Long enough for the slowest stroke plus slack; never chops a long line. */
+    private static final long GESTURE_TIMEOUT_MS = 35000L;
 
     private static TapAccessibilityService instance;
     private static final List<PlaybackListener> listeners = new ArrayList<>();
